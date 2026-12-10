@@ -229,7 +229,7 @@ export function SecurityRailSection() {
               <div className="accord-sec-card__head">
                 <h3>Timeout &amp; fee caps</h3>
                 <p>
-                  Bounded mediator fees and deadline safety exits prevent perpetual fund lockups.
+                  No arbitration fees, and deadline exits (a 50/50 split if the arbitrator misses theirs) mean money is never locked forever.
                 </p>
               </div>
               <div className="accord-sec-card__art">
@@ -237,8 +237,8 @@ export function SecurityRailSection() {
                   <div className="accord-mini-phone__cap">Protocol Bounds</div>
                   <div className="accord-mini-phone__rows">
                     <div>
-                      <span>Mediator Cap</span>
-                      <strong>&lt;= 10% bps</strong>
+                      <span>Arbitration fee</span>
+                      <strong>None</strong>
                     </div>
                     <div>
                       <span>Review Window</span>

@@ -225,7 +225,7 @@ export function HirePanel({
                     is approved automatically.
                   </li>
                   <li>If {name} doesn&apos;t accept, you can withdraw the offer and get everything back.</li>
-                  <li>Disagreements go to an Accord arbitrator. The arbitration fee is 5%, paid by the side that loses.</li>
+                  <li>If you reject a milestone, only that milestone is held. You can agree a split, or an Accord arbitrator decides. There is no fee.</li>
                 </ul>
               </div>
 

@@ -40,28 +40,28 @@ const FAQS: FaqEntry[] = [
     q: "How does Confirmation of Payee (CoP) protect against address-poisoning scams?",
     a: [
       "Before funding, the freelancer registers their verified business or legal display name on AccordPayeeRegistry, anchoring keccak256(bytes(displayName)) to their wallet.",
-      "Both standard ERC-20 and gasless EIP-3009 funding enforce verifyPayee() on-chain and warn if a payee display name was changed within the last 24 hours.",
+      "The hire transaction itself calls verifyPayee() on-chain: if the wallet and the verified name don't match, the escrow refuses the money. Payments can only ever go to that verified wallet.",
     ],
   },
   {
-    q: "How is the disputed 200 tUSD8 settled, and can I export receipts to Xero or QuickBooks?",
+    q: "How is the disputed 200 tUSD8 settled?",
     a: [
-      "Once the disputed balance is isolated, either party can propose a zero-fee bilateral split (guarded by monotonic proposal nonces). If negotiation stalls, either party can escalate to the pre-agreed mediator wallet locked at creation.",
-      "Every finalized agreement generates an on-chain verifiable receipt plus one-click Xero, QuickBooks Online, Stripe Invoicing CSV ledgers and EIP-191 signed JSON receipt archives.",
+      "Only the disputed milestone is held: everything already approved has been paid. Either side can propose a split, and if the other accepts, the escrow pays it out immediately with no fee.",
+      "If they can't agree in time, either side can send it to an Accord arbitrator, who rules on-chain how to split it. There is no arbitration fee. Every step is a transaction you can check on the QDay explorer.",
     ],
   },
   {
     q: "What prevents funds from staying locked forever if one party disappears?",
     a: [
-      "Every agreement defines deterministic review and dispute response deadlines on creation along with an immutable mediator fee cap (maximum 10% bps).",
-      "If a client abandons review past the timeout window or a dispute remains uncontested beyond its deadline, the smart contract permits deterministic settlement exit so funds cannot be held hostage indefinitely.",
+      "Every contract fixes its review, negotiation and arbitration deadlines when it is created.",
+      "If a client doesn't review submitted work in time, it is approved automatically and the freelancer can claim the payment. If an arbitrator doesn't rule in time, the disputed milestone splits 50/50, so money is never stuck forever.",
     ],
   },
   {
-    q: "Why build on QDay Aevum Testnet (Chain ID 44005) with tUSD8, and how are receipts verified?",
+    q: "Why QDay Aevum and tUSD8, and what are sandbox dollars?",
     a: [
       "QDay Aevum (Chain ID 44005) pairs EVM programmability with fast finality and sub-cent transaction costs, making milestone-by-milestone invoice splitting economical even on smaller freelance contracts.",
-      "Settling in tUSD8 (6 decimals) keeps invoices predictable in USD terms without volatile token swings, while every finalized agreement emits a keccak256 receipt digest verifiable independently on-chain at /receipts/1.",
+      "Settling in tUSD8 (6 decimals) keeps prices in USD terms without volatile token swings. To try real-size budgets on testnet, a job can instead pay in Accord sandbox dollars: free test money you can mint in any amount, held by its own escrow. Every payment either way is a real on-chain transaction.",
     ],
   },
 ];
