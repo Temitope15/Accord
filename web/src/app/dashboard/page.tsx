@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { TestMoney } from "@/components/contracts/TestMoney";
 import { Icon, type IconName } from "@/components/dashboard/icons";
 import { timeAgo, useNotifications } from "@/components/dashboard/NotificationsProvider";
 import type { DashboardStat, DashboardSummary, Notification, NotificationKind, Role, User } from "@/lib/types";
@@ -127,6 +128,8 @@ export default function DashboardHome() {
           {error && <p className="db-empty db-stats-error">We couldn't load your numbers. Refresh to try again.</p>}
         </div>
       </section>
+
+      <TestMoney />
 
       <div className="db-row">
         <section className="db-panel" aria-labelledby="todos-h">

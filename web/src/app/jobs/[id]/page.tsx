@@ -164,7 +164,12 @@ function Action({
           </div>
         )}
         {mine.status === "declined" && <p className="jb-muted" style={{ margin: 0 }}>The client went with someone else this time.</p>}
-        {mine.status === "hired" && <p className="jb-note">You were hired! Your contract will appear under Contracts.</p>}
+        {mine.status === "hired" && (
+          <>
+            <p className="jb-note">You were hired! The money is already held in escrow.</p>
+            <Link href="/dashboard/contracts" className="db-btn db-btn-primary db-btn-block">Go to your contract</Link>
+          </>
+        )}
       </div>
     );
   }

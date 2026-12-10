@@ -36,6 +36,9 @@ const amount = (max: bigint, label: string) =>
     .refine((v) => v > 0n, `${label} must be more than 0.`)
     .refine((v) => v <= max, `${label} can be at most ${formatTUSD8(max, 0)} tUSD8.`);
 
+/** A positive tUSD8 amount up to 1,000,000 (one milestone), as raw units. */
+export const amountSchema = (label: string) => amount(MAX_MILESTONE, label);
+
 const days = (label: string) =>
   z.coerce.number({ error: `${label} must be a number of days.` }).int(`${label} must be whole days.`).min(1, `${label} must be at least 1 day.`).max(365, `${label} can be at most 365 days.`);
 

@@ -33,7 +33,7 @@ export const NAV: NavSection[] = [
       { label: "Post a job", href: "/dashboard/jobs/new", icon: "plus", roles: ["client"], live: true },
       { label: "Find work", href: "/jobs", icon: "search", roles: ["freelancer"], live: true },
       { label: "My proposals", href: "/dashboard/proposals", icon: "send", roles: ["freelancer"], live: true },
-      { label: "Contracts", href: "/dashboard/contracts", icon: "handshake", roles: BOTH, live: false },
+      { label: "Contracts", href: "/dashboard/contracts", icon: "handshake", roles: BOTH, live: true },
     ],
   },
   {

@@ -2,8 +2,10 @@
 
 // One of my jobs (owner only): summary, Close job, and the proposals, which only this client can see.
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { HirePanel } from "@/components/contracts/HirePanel";
+import { recoverPendingHires } from "@/components/contracts/tx";
 import { Icon } from "@/components/dashboard/icons";
 import { initials } from "@/components/dashboard/nav";
 import { timeAgo } from "@/components/dashboard/NotificationsProvider";
@@ -16,8 +18,9 @@ import {
   ProposalStatusPill,
   api,
 } from "@/components/jobs/parts";
-import type { Job, JobDetails, ProposalStatus, ReceivedProposal } from "@/lib/types";
+import type { ContractSummary, Job, JobDetails, ProposalStatus, ReceivedProposal } from "@/lib/types";
 import "@/components/jobs/jobs.css";
+import "@/components/contracts/contracts.css";
 
 type Tab = "active" | "declined" | "withdrawn";
 const TAB_OF: Record<ProposalStatus, Tab> = { submitted: "active", hired: "active", declined: "declined", withdrawn: "withdrawn" };
@@ -35,15 +38,28 @@ export default function MyJob() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("active");
   const [showJob, setShowJob] = useState(false);
+  const [hiring, setHiring] = useState<ReceivedProposal | null>(null);
+  const [contract, setContract] = useState<ContractSummary | null>(null);
+  const router = useRouter();
+  const closeHire = useCallback(() => setHiring(null), []);
+
+  // A hired job links to its contract.
+  useEffect(() => {
+    if (job?.status !== "hired") return;
+    api<{ items: ContractSummary[] }>("/api/my/contracts")
+      .then((r) => setContract(r.items.find((c) => c.jobId === job.id) ?? null))
+      .catch(() => {});
+  }, [job?.status, job?.id]);
 
   useEffect(() => {
-    Promise.all([api<JobDetails>(`/api/jobs/${id}`), api<{ items: ReceivedProposal[] }>(`/api/jobs/${id}/proposals`)])
+    // A hire paid in this browser but never recorded (tab closed mid-way) is finished first.
+    recoverPendingHires().catch(() => 0).then(() => Promise.all([api<JobDetails>(`/api/jobs/${id}`), api<{ items: ReceivedProposal[] }>(`/api/jobs/${id}/proposals`)])
       .then(([d, p]) => {
         setJob(d.job);
         setProposals(p.items);
         setState("ready");
       })
-      .catch(() => setState("missing"));
+      .catch(() => setState("missing")));
   }, [id]);
 
   if (state === "missing") {
@@ -112,6 +128,18 @@ export default function MyJob() {
         {error && <p className="jb-error" role="alert">{error}</p>}
       </section>
 
+      {job.status === "hired" && (
+        <div className="ct-banner">
+          <h2>{contract ? `You hired ${contract.freelancer.name}` : "You hired someone for this job"}</h2>
+          <p>The money is held in escrow. Review and pay each milestone from the contract room.</p>
+          {contract && (
+            <div className="jb-actions">
+              <Link href={`/dashboard/contracts/${contract.id}`} className="db-btn db-btn-primary">Open the contract</Link>
+            </div>
+          )}
+        </div>
+      )}
+
       <section className="db-panel">
         <div className="jb-head">
           <div>
@@ -149,15 +177,35 @@ export default function MyJob() {
       ) : (
         <div className="jb-list">
           {shown.map((p) => (
-            <ProposalCard key={p.id} p={p} onDecline={() => decline(p.id)} />
+            <ProposalCard key={p.id} p={p} canHire={job.status === "open"} onHire={() => setHiring(p)} onDecline={() => decline(p.id)} />
           ))}
         </div>
+      )}
+
+      {hiring && (
+        <HirePanel
+          job={job}
+          proposal={hiring}
+          open={!!hiring}
+          onClose={closeHire}
+          onHired={(cid) => router.push(`/dashboard/contracts/${cid}`)}
+        />
       )}
     </div>
   );
 }
 
-function ProposalCard({ p, onDecline }: { p: ReceivedProposal; onDecline: () => Promise<void> }) {
+function ProposalCard({
+  p,
+  canHire,
+  onHire,
+  onDecline,
+}: {
+  p: ReceivedProposal;
+  canHire: boolean;
+  onHire: () => void;
+  onDecline: () => Promise<void>;
+}) {
   const [more, setMore] = useState(false);
   const f = p.freelancer;
   return (
@@ -214,9 +262,11 @@ function ProposalCard({ p, onDecline }: { p: ReceivedProposal; onDecline: () => 
           {p.status === "submitted" && (
             <>
               <ConfirmButton label="Decline" confirm="Yes, decline" onConfirm={onDecline} />
-              <button type="button" className="db-btn db-btn-primary db-btn-sm" disabled title="Hiring arrives with contracts">
-                Hire
-              </button>
+              {canHire && (
+                <button type="button" className="db-btn db-btn-primary db-btn-sm" onClick={onHire}>
+                  Hire
+                </button>
+              )}
             </>
           )}
         </div>

@@ -1,4 +1,5 @@
 // Server-only: Home's to-dos and quick stats. To-dos come from a list of sources; each module adds its own.
+import { contractTodos } from "@/lib/server/contracts";
 import { sql } from "@/lib/server/db";
 import type { DashboardStat, Todo, User } from "@/lib/types";
 
@@ -34,7 +35,7 @@ const proposalsWaiting: TodoSource = async (user) => {
 };
 
 // Add a source here for each new kind of to-do (proposals to review, milestones to approve, disputes…).
-const SOURCES: TodoSource[] = [proposalsWaiting, profileTodos, firstJobTodo];
+const SOURCES: TodoSource[] = [contractTodos, proposalsWaiting, profileTodos, firstJobTodo];
 
 export async function getTodos(user: User): Promise<Todo[]> {
   return (await Promise.all(SOURCES.map((s) => s(user)))).flat();

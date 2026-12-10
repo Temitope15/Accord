@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/dashboard/icons";
 import { timeAgo } from "@/components/dashboard/NotificationsProvider";
 import { JobStatusPill, Money, api } from "@/components/jobs/parts";
-import type { MyProposal, ProposalStatus } from "@/lib/types";
+import type { ContractSummary, MyProposal, ProposalStatus } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 
 const TABS: { key: ProposalStatus; label: string; empty: string }[] = [
@@ -20,12 +20,18 @@ export default function MyProposals() {
   const [items, setItems] = useState<MyProposal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<ProposalStatus>("submitted");
+  const [contractFor, setContractFor] = useState<Record<string, number>>({});
 
   useEffect(() => {
     api<{ items: MyProposal[] }>("/api/my/proposals")
       .then((r) => setItems(r.items))
       .catch((e: Error) => setError(e.message));
+    // Hired proposals link to their contract.
+    api<{ items: ContractSummary[] }>("/api/my/contracts")
+      .then((r) => setContractFor(Object.fromEntries(r.items.map((c) => [c.jobId, c.id]))))
+      .catch(() => {});
   }, []);
+  const hrefFor = (p: MyProposal) => (contractFor[p.job.id] ? `/dashboard/contracts/${contractFor[p.job.id]}` : `/jobs/${p.job.id}`);
 
   const shown = items?.filter((p) => p.status === tab) ?? [];
   const current = TABS.find((t) => t.key === tab)!;
@@ -81,7 +87,7 @@ export default function MyProposals() {
               {shown.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <Link href={`/jobs/${p.job.id}`} className="db-table-title" style={{ color: "var(--ctrl-black)", fontWeight: 700 }}>
+                    <Link href={hrefFor(p)} className="db-table-title" style={{ color: "var(--ctrl-black)", fontWeight: 700 }}>
                       {p.job.title}
                     </Link>
                     <span className="jb-muted" style={{ display: "block", fontSize: "0.82rem", marginTop: 2 }}>{p.job.clientName} · budget {p.job.budgetDisplay} tUSD8</span>
@@ -91,7 +97,7 @@ export default function MyProposals() {
                   <td className="db-table-muted">{timeAgo(p.createdAt)}</td>
                   <td><JobStatusPill status={p.job.status} /></td>
                   <td className="db-table-action">
-                    <Link href={`/jobs/${p.job.id}`} className="db-icon-btn db-icon-btn--sm" aria-label={`Open ${p.job.title}`}>
+                    <Link href={hrefFor(p)} className="db-icon-btn db-icon-btn--sm" aria-label={`Open ${p.job.title}`}>
                       <Icon name="arrow" size={16} />
                     </Link>
                   </td>

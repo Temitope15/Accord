@@ -127,3 +127,26 @@ ALTER TABLE proposals ADD CONSTRAINT proposals_price_chk CHECK (price > 0);
 ALTER TABLE proposals DROP CONSTRAINT IF EXISTS proposals_delivery_chk;
 ALTER TABLE proposals ADD CONSTRAINT proposals_delivery_chk CHECK (delivery_days BETWEEN 1 AND 365);
 CREATE INDEX IF NOT EXISTS proposals_job_idx ON proposals (job_id, status);
+
+-- Contracts: one row per on-chain contract, written only after the hire tx is verified.
+ALTER TABLE contracts DROP CONSTRAINT IF EXISTS contracts_parties_chk;
+ALTER TABLE contracts ADD CONSTRAINT contracts_parties_chk
+  CHECK (client ~ '^0x[0-9a-f]{40}$' AND freelancer ~ '^0x[0-9a-f]{40}$' AND client <> freelancer);
+CREATE UNIQUE INDEX IF NOT EXISTS contracts_hire_tx_idx ON contracts (hire_tx);
+
+-- Every escrow event we've verified from a tx receipt, once per (tx, log index). Feeds the activity list and
+-- makes re-syncing a tx harmless (no duplicate notifications).
+CREATE TABLE IF NOT EXISTS contract_events (
+  tx_hash      text NOT NULL CHECK (tx_hash ~ '^0x[0-9a-f]{64}$'),
+  log_index    int NOT NULL,
+  contract_id  bigint NOT NULL REFERENCES contracts(chain_id),
+  kind         text NOT NULL,
+  milestone    int,
+  data         jsonb NOT NULL DEFAULT '{}',
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tx_hash, log_index)
+);
+CREATE INDEX IF NOT EXISTS contract_events_contract_idx ON contract_events (contract_id, created_at);
+
+ALTER TABLE notes DROP CONSTRAINT IF EXISTS notes_hash_chk;
+ALTER TABLE notes ADD CONSTRAINT notes_hash_chk CHECK (hash ~ '^0x[0-9a-f]{64}$');

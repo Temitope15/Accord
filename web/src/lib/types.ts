@@ -177,3 +177,116 @@ export interface MyJob extends Job {
 export interface MyProposal extends Proposal {
   job: { id: string; title: string; status: JobStatus; budgetDisplay: string; clientName: string };
 }
+
+// ---- Contracts (escrow) ----
+// Status and money always come from the chain; text comes from the database by hash.
+
+export type ContractStatus = "offered" | "active" | "completed" | "declined" | "withdrawn" | "ended";
+export type MilestoneStatus =
+  | "in_progress"
+  | "submitted"
+  | "changes_requested"
+  | "paid"
+  | "disputed"
+  | "in_arbitration"
+  | "resolved"
+  | "refunded";
+
+export interface EscrowWindows {
+  review: number;
+  negotiation: number;
+  arbitration: number;
+  endNotice: number;
+}
+
+/** The canonical hire terms; keccak256 of their canonical JSON is the on-chain termsHash. */
+export interface HireTerms {
+  v: 1;
+  jobId: string;
+  proposalId: string;
+  title: string;
+  client: string;
+  freelancer: string;
+  freelancerName: string;
+  milestones: { title: string; criteria: string; amount: string; dueDate: number }[];
+  windows: EscrowWindows;
+  createdAt: number;
+}
+
+/** Everything the browser needs to send the hire transaction. */
+export interface HirePlan {
+  terms: HireTerms;
+  termsHash: `0x${string}`;
+  jobIdHash: `0x${string}`;
+  nameHash: `0x${string}`;
+  total: string;
+  totalDisplay: string;
+}
+
+export interface Party {
+  address: string;
+  name: string;
+}
+
+export interface SubmissionNote {
+  links: string[];
+  description: string;
+}
+
+export interface ContractMilestone {
+  index: number;
+  title: string;
+  criteria: string;
+  amount: string;
+  display: string;
+  dueDate: number;
+  status: MilestoneStatus;
+  submittedAt: number;
+  /** Unix seconds; 0 unless submitted */
+  reviewDeadline: number;
+  revisions: number;
+  submission: SubmissionNote | null;
+  /** The client's latest change request, if changes were requested */
+  changeRequest: string | null;
+}
+
+export interface ActivityItem {
+  kind: string;
+  milestone: number | null;
+  at: string;
+  txHash: string;
+  actor: "client" | "freelancer" | "anyone";
+  text: string;
+  detail: string | null;
+}
+
+export interface ContractMoney {
+  total: string;
+  paid: string;
+  refunded: string;
+  held: string;
+}
+
+export interface ContractSummary {
+  id: number;
+  jobId: string;
+  title: string;
+  role: "client" | "freelancer";
+  client: Party;
+  freelancer: Party;
+  status: ContractStatus;
+  paidCount: number;
+  milestoneCount: number;
+  money: ContractMoney;
+  /** Display strings for money */
+  moneyDisplay: ContractMoney;
+  hiredAt: string;
+}
+
+export interface ContractRoom extends ContractSummary {
+  windows: EscrowWindows;
+  acceptedAt: number;
+  hireTx: string;
+  milestones: ContractMilestone[];
+  activity: ActivityItem[];
+}

@@ -14,7 +14,7 @@
     "test": "npm run contracts:compile && npm run contracts:test",
     "contracts:smoke": "node --env-file-if-exists=.env scripts/smoke-aevum.mjs",
     "db:migrate": "node --env-file=web/.env.local scripts/db-migrate.mjs",
-    "test:web": "node --env-file=.env --env-file=web/.env.local --test --test-reporter=spec \"test/web/*.e2e.mjs\""
+    "test:web": "node --env-file=.env --env-file=web/.env.local --test --test-concurrency=1 --test-reporter=spec \"test/web/*.e2e.mjs\""
   },
   "license": "MIT",
   "dependencies": {
