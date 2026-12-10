@@ -21,7 +21,7 @@ export function WhyAevumGridSection() {
           {/* Card 1: Sky Blue (with animated cursor clicking AccordMark) */}
           <article className="accord-bento-card accord-bento-card--sky">
             <p className="accord-bento-card__text">
-              Settled natively on QDay Aevum Testnet (Chain ID 44005) with sub-cent L2 fees and PQ-ready invoice settlement speed.
+              Settled natively on QDay Aevum Testnet (Chain ID 44005), with fees low enough to pay out every milestone as its own transaction.
             </p>
             <div className="accord-bento-art accord-bento-art--cursor" aria-hidden="true">
               <div className="accord-bento-mark-wrap">

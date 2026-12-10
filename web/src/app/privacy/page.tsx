@@ -35,28 +35,28 @@ export default function PrivacyPolicyPage() {
           <section>
             <h2 style={{ fontSize: "1.15rem", marginBottom: "0.4rem" }}>1. Non-Custodial Architecture</h2>
             <p style={{ margin: 0, lineHeight: 1.6, color: "#464846" }}>
-              Accord is non-custodial settlement software running on QDay Aevum (Chain ID 44005). We do not store private keys, seed phrases, or custodial balances. All escrowed tUSD8 funds remain under smart contract rules verified by your connected wallet signatures.
+              Accord is non-custodial settlement software running on QDay Aevum (Chain ID 44005). We do not store private keys, seed phrases, or custodial balances. Escrowed funds (tUSD8 or sandbox dollars) are held by the escrow smart contract, never by Accord, and move only under its rules.
             </p>
           </section>
 
           <section>
-            <h2 style={{ fontSize: "1.15rem", marginBottom: "0.4rem" }}>2. Profile &amp; Local Storage Data</h2>
+            <h2 style={{ fontSize: "1.15rem", marginBottom: "0.4rem" }}>2. What We Store</h2>
             <p style={{ margin: 0, lineHeight: 1.6, color: "#464846" }}>
-              Profile preferences created via Get Started (role selection, display name, service vertical, milestone rates, and wallet address) are stored locally in your browser’s localStorage so your preferences persist across sessions without centralized account tracking.
+              Your wallet address is your account. When you sign up we store your profile (name, role, headline, bio, skills, portfolio and links) and the jobs, proposals, contract notes and notifications you create, in our database, so the other side of a contract can see them. The text of notes is stored together with its fingerprint (hash), which is also recorded on-chain. We never see your private keys. Unfinished drafts (such as a job you haven&apos;t posted yet) stay in your browser only.
             </p>
           </section>
 
           <section>
             <h2 style={{ fontSize: "1.15rem", marginBottom: "0.4rem" }}>3. Public Blockchain Records</h2>
             <p style={{ margin: 0, lineHeight: 1.6, color: "#464846" }}>
-              Transactions, escrow deposits, partial milestone approvals, and settlement receipt hashes published to QDay Aevum are public, immutable on-chain records visible on network explorers.
+              Transactions, escrow deposits, milestone approvals, dispute outcomes and the hashes of contract terms and notes published to QDay Aevum are public, permanent on-chain records visible on network explorers. Public profile pages show your profile and your on-chain track record.
             </p>
           </section>
 
           <section id="cookies">
             <h2 style={{ fontSize: "1.15rem", marginBottom: "0.4rem" }}>4. Cookie Policy</h2>
             <p style={{ margin: 0, lineHeight: 1.6, color: "#464846" }}>
-              Accord does not deploy third-party advertising trackers or behavioral profiling cookies. Essential client-side storage is used solely to remember your local onboarding profile and UI preferences.
+              Accord uses one essential cookie: a signed, HttpOnly session cookie set when you sign in with your wallet, so you stay signed in. We do not use advertising trackers or behavioral profiling cookies. Your browser&apos;s local storage keeps drafts and in-progress transactions so nothing is lost if you close the tab.
             </p>
           </section>
         </article>

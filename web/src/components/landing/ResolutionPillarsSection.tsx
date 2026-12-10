@@ -94,7 +94,7 @@ export function ResolutionPillarsSection() {
                 Zero-fee bilateral splits &amp; CoP checks
               </h3>
               <p className="accord-vcard__desc">
-                Confirmation of Payee stops impersonation before funding, while nonce-guarded bilateral offers and pre-agreed mediators resolve held balances cleanly with zero fund lockups.
+                Confirmation of Payee stops impersonation before funding, while split offers and Accord arbitrators resolve held balances, with a 50/50 deadline exit so money is never locked forever.
               </p>
 
               <Link href="/dashboard" className="accord-vcard__link">
@@ -111,10 +111,10 @@ export function ResolutionPillarsSection() {
           <RevealCard>
             <div className="accord-vcard__content">
               <h3 className="accord-vcard__title">
-                One home for verifiable receipts
+                Every payment is on-chain
               </h3>
               <p className="accord-vcard__desc">
-                Every release, co-signed split, and mediator ruling produces an immutable cryptographic receipt anchored on QDay Aevum Chain ID 44005.
+                Every release, agreed split and arbitrator ruling is a transaction on QDay Aevum (Chain ID 44005) that anyone can check on the explorer, linked from the contract's activity.
               </p>
 
               <Link href="/onboarding" className="accord-vcard__link">

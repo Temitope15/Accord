@@ -45,7 +45,7 @@ const STAGES: StageConfig[] = [
     cardBg: "#FFCADC",
     title: "Resolve every dispute with proof.",
     rightText:
-      "Settle the remaining 200 tUSD8 via bilateral split or mediator—with an on-chain receipt.",
+      "Settle the remaining 200 tUSD8 with a split you both accept, or an Accord arbitrator: every step on-chain.",
     scrollTarget: 0.88,
   },
 ];

@@ -32,8 +32,8 @@ const FAQS: FaqEntry[] = [
   {
     q: "What happens if an attacker or unauthorized wallet tries to withdraw locked funds?",
     a: [
-      "Every state-mutating entrypoint verifies msg.sender against the immutable buyer, seller, or pre-agreed mediator recorded at agreement creation. Spoofed calls revert deterministically with UnauthorizedCaller().",
-      "Payee addresses are locked at creation and protected by reentrancy guards, preventing unauthorized withdrawals or mid-dispute fund redirection.",
+      "Every action checks who is calling: only the client can approve or reject, only the freelancer can submit work, and only an Accord arbitrator who isn't a party can rule. Anyone else's call is rejected by the contract.",
+      "The freelancer's wallet is fixed when the client hires, and every payout is protected by reentrancy guards, so money can't be redirected mid-contract or mid-dispute.",
     ],
   },
   {
