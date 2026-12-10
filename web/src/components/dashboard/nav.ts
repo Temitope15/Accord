@@ -9,6 +9,8 @@ export interface NavItem {
   icon: IconName;
   roles: Role[];
   live: boolean;
+  /** Shown only to Accord arbitrators (any role). */
+  arbitrator?: boolean;
 }
 
 export interface NavSection {
@@ -38,19 +40,23 @@ export const NAV: NavSection[] = [
   },
   {
     title: "Money",
-    items: [{ label: "Payments", href: "/dashboard/payments", icon: "wallet", roles: BOTH, live: false }],
+    items: [{ label: "Payments", href: "/dashboard/payments", icon: "wallet", roles: BOTH, live: true }],
+  },
+  {
+    title: "Accord team",
+    items: [{ label: "Arbitration", href: "/dashboard/arbitration", icon: "shield", roles: [], live: true, arbitrator: true }],
   },
   {
     title: "Account",
-    items: [{ label: "Profile", href: "/dashboard/profile", icon: "user", roles: BOTH, live: false }],
+    items: [{ label: "Profile", href: "/dashboard/profile", icon: "user", roles: BOTH, live: true }],
   },
 ];
 
 /** The sidebar for one role: sections with that role's items, empty sections dropped. */
-export function navFor(role: Role) {
+export function navFor(role: Role, arbitrator = false) {
   return NAV.map((s) => ({
     title: s.titleFor?.[role] ?? s.title,
-    items: s.items.filter((i) => i.roles.includes(role)),
+    items: s.items.filter((i) => i.roles.includes(role) || (arbitrator && i.arbitrator)),
   })).filter((s) => s.items.length > 0);
 }
 

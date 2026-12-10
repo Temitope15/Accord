@@ -14,6 +14,7 @@ import {
   escrowEvents,
   escrowReceipt,
   hireWindows,
+  isArbitratorOn,
   readEscrowContract,
   touched,
   verifiedName,
@@ -24,6 +25,9 @@ import { amountSchema, requireUser } from "@/lib/server/jobs";
 import { notify } from "@/lib/server/notifications";
 import type {
   ActivityItem,
+  ArbitrationCase,
+  DisputeResolution,
+  MilestoneDispute,
   ContractMilestone,
   ContractRoom,
   ContractStatus,
@@ -31,6 +35,8 @@ import type {
   HirePlan,
   HireTerms,
   NotificationKind,
+  PaymentItem,
+  PaymentTotals,
   Todo,
   User,
 } from "@/lib/types";
@@ -248,13 +254,23 @@ export function contractId(raw: string): number {
   return Number(raw);
 }
 
+type Role = ContractSummary["role"];
+
 function roleOf(row: Row, who: string): "client" | "freelancer" {
   if (row.client === who) return "client";
   if (row.freelancer === who) return "freelancer";
   throw new HttpError(403, "Only the client and freelancer on this contract can see it.");
 }
 
-function summary(row: Row, chain: ChainContract, who: string): ContractSummary {
+/** The two parties, or an Accord arbitrator on this contract's escrow (who can read it and rule). */
+async function accessOf(row: Row, who: string): Promise<Role> {
+  if (row.client === who) return "client";
+  if (row.freelancer === who) return "freelancer";
+  if (await isArbitratorOn(fromContractKey(Number(row.chain_id)).currency, who)) return "arbitrator";
+  throw new HttpError(403, "Only the client and freelancer on this contract can see it.");
+}
+
+function summary(row: Row, chain: ChainContract, who: string, role: Role = roleOf(row, who)): ContractSummary {
   const currency = chain.currency;
   const terms = row.terms as HireTerms;
   const held = chain.total - chain.paid - chain.refunded;
@@ -267,7 +283,7 @@ function summary(row: Row, chain: ChainContract, who: string): ContractSummary {
     symbol: symbolOf(currency),
     jobId: row.job_id as string,
     title: terms.title,
-    role: roleOf(row, who),
+    role,
     client: { address: row.client as string, name: (row.client_name as string) ?? "Client" },
     freelancer: { address: row.freelancer as string, name: (row.freelancer_name as string) ?? terms.freelancerName },
     status: (chain.status === "none" ? "offered" : chain.status) as ContractStatus,
@@ -301,6 +317,11 @@ const ACTIVITY_TEXT: Record<string, (n: number | null) => string> = {
   paid: (n) => `Milestone ${n} approved and paid`,
   auto_paid: (n) => `Milestone ${n} auto-approved and paid`,
   completed: () => "Contract completed",
+  rejected: (n) => `Milestone ${n} rejected: it is now disputed`,
+  escalated: (n) => `Milestone ${n} escalated to a dispute`,
+  split_offered: (n) => `Split offered on milestone ${n}`,
+  arbitration_started: (n) => `Milestone ${n} sent to an Accord arbitrator`,
+  resolved: (n) => `Dispute on milestone ${n} settled`,
 };
 const ACTOR: Record<string, ActivityItem["actor"]> = {
   hired: "client",
@@ -312,11 +333,16 @@ const ACTOR: Record<string, ActivityItem["actor"]> = {
   paid: "client",
   auto_paid: "anyone",
   completed: "anyone",
+  rejected: "client",
+  escalated: "freelancer",
+  split_offered: "anyone",
+  arbitration_started: "anyone",
+  resolved: "anyone",
 };
 
 export async function getContractRoom(id: number, who: string): Promise<ContractRoom> {
   const row = await contractRow(id);
-  roleOf(row, who);
+  const role = await accessOf(row, who);
   const [chain, notes, events] = await Promise.all([
     readEscrowContract(id),
     sql`SELECT hash, body FROM notes WHERE contract_id = ${id}`,
@@ -330,6 +356,44 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
     const ev = [...events].reverse().find((e) => e.kind === "changes_requested" && e.milestone === i);
     const note = ev ? noteBy.get((ev.data as { hash?: string }).hash ?? "") : undefined;
     return (note?.text as string) ?? null;
+  };
+
+  const party = (addr: string | null) => (addr === row.client ? "client" : "freelancer") as "client" | "freelancer";
+  const disputeOf = (i: number): MilestoneDispute | null => {
+    const d = chain.milestones[i].dispute;
+    if (!d || d.openedAt === 0) return null;
+    const amount = chain.milestones[i].amount;
+    const opened = [...events].reverse().find((e) => (e.kind === "rejected" || e.kind === "escalated") && e.milestone === i);
+    const reason = noteBy.get(d.reasonHash);
+    return {
+      openedBy: opened?.kind === "escalated" ? "freelancer" : "client",
+      reason: (reason?.text as string) ?? null,
+      openedAt: d.openedAt,
+      arbitrationOpensAt: d.openedAt + chain.windows.negotiation,
+      arbitrationAt: d.arbitrationAt,
+      rulingDeadline: d.arbitrationAt ? d.arbitrationAt + chain.windows.arbitration : 0,
+      offer: d.offerBy
+        ? {
+            by: party(d.offerBy),
+            toFreelancer: d.offerToFreelancer.toString(),
+            toFreelancerDisplay: tusd(d.offerToFreelancer),
+            toClientDisplay: tusd(amount - d.offerToFreelancer),
+            nonce: d.offerNonce,
+          }
+        : null,
+    };
+  };
+  const resolutionOf = (i: number): DisputeResolution | null => {
+    const e = [...events].reverse().find((x) => x.kind === "resolved" && x.milestone === i);
+    if (!e) return null;
+    const data = e.data as { toFreelancer: string; toClient: string; how: DisputeResolution["how"]; hash?: string };
+    return {
+      how: data.how,
+      toFreelancerDisplay: tusd(BigInt(data.toFreelancer)),
+      toClientDisplay: tusd(BigInt(data.toClient)),
+      ruling: data.hash ? ((noteBy.get(data.hash)?.text as string) ?? null) : null,
+      txHash: e.tx_hash as string,
+    };
   };
 
   const milestones: ContractMilestone[] = chain.milestones.map((m, i) => {
@@ -347,6 +411,8 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
       revisions: m.revisions,
       submission: sub ? { links: (sub.links as string[]) ?? [], description: (sub.description as string) ?? "" } : null,
       changeRequest: m.status === "changes_requested" ? lastChangeRequest(i) : null,
+      dispute: disputeOf(i),
+      resolution: resolutionOf(i),
     };
   });
 
@@ -357,6 +423,12 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
     const kind = e.kind as string;
     let text = (ACTIVITY_TEXT[kind] ?? (() => kind.replace(/_/g, " ")))(n);
     if ((kind === "paid" || kind === "auto_paid") && data.amount) text += ` (${tusd(BigInt(data.amount))} ${sym})`;
+    const d = e.data as { toFreelancer?: string; toClient?: string; how?: string };
+    if (kind === "split_offered" && d.toFreelancer) text += `: ${tusd(BigInt(d.toFreelancer))} ${sym} to the freelancer`;
+    if (kind === "resolved" && d.toFreelancer !== undefined) {
+      const by = d.how === "ruled" ? "by the arbitrator" : d.how === "timed_out" ? "50/50 (no ruling in time)" : "by agreement";
+      text = `Dispute on milestone ${n} settled ${by}: ${tusd(BigInt(d.toFreelancer))} ${sym} to the freelancer, ${tusd(BigInt(d.toClient!))} ${sym} back to the client`;
+    }
     return {
       kind,
       milestone: e.milestone === null ? null : Number(e.milestone),
@@ -369,7 +441,7 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
   });
 
   return {
-    ...summary(row, chain, who),
+    ...summary(row, chain, who, role),
     windows: chain.windows,
     acceptedAt: chain.acceptedAt,
     hireTx: row.hire_tx as string,
@@ -405,17 +477,29 @@ const NoteBody = z.discriminatedUnion("kind", [
     milestone: z.number().int().min(0).max(9),
     text: z.string().trim().min(1, "Say what needs to change.").max(2000, "Keep the comment under 2000 characters."),
   }),
+  z.object({
+    kind: z.literal("reason"),
+    milestone: z.number().int().min(0).max(9),
+    text: z.string().trim().min(1, "Say why you're disputing this milestone.").max(2000, "Keep it under 2000 characters."),
+  }),
+  z.object({
+    kind: z.literal("ruling"),
+    milestone: z.number().int().min(0).max(9),
+    text: z.string().trim().min(1, "Explain your ruling.").max(2000, "Keep the ruling under 2000 characters."),
+  }),
 ]);
 
 /** Stores the text for a submission or change request and returns the hash to put on-chain. */
 export async function createNote(id: number, who: string, raw: unknown): Promise<{ hash: string }> {
   const row = await contractRow(id);
-  const role = roleOf(row, who);
+  const role = await accessOf(row, who);
   const note = parse(NoteBody, raw);
   const count = (row.terms as HireTerms).milestones.length;
   if (note.milestone >= count) throw new HttpError(400, "That milestone doesn't exist.");
   if (note.kind === "submission" && role !== "freelancer") throw new HttpError(403, "Only the freelancer submits work.");
   if (note.kind === "comment" && role !== "client") throw new HttpError(403, "Only the client requests changes.");
+  if (note.kind === "reason" && role === "arbitrator") throw new HttpError(403, "Only the client or freelancer opens a dispute.");
+  if (note.kind === "ruling" && role !== "arbitrator") throw new HttpError(403, "Only an Accord arbitrator writes a ruling.");
 
   // A random nonce keeps two identical texts from sharing a hash.
   const body = { ...note, contractId: id, author: who, nonce: randomBytes(8).toString("hex") };
@@ -435,7 +519,7 @@ type Out = { recipient: string; kind: NotificationKind; title: string; key: stri
 export async function syncTx(id: number, who: string, raw: unknown): Promise<{ recorded: number }> {
   const { txHash } = parse(z.object({ txHash: z.string() }), raw);
   const row = await contractRow(id);
-  roleOf(row, who);
+  await accessOf(row, who);
   const receipt = await escrowReceipt(txHash);
   const tx = txHash.toLowerCase();
   const { currency, chainId } = fromContractKey(id);
@@ -502,8 +586,49 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
         out.push({ recipient: client, kind: "contract_ended", title: `${title} is complete. Every milestone is paid.`, key: key + ":client" });
         out.push({ recipient: freelancer, kind: "contract_ended", title: `${title} is complete. Every milestone is paid.`, key: key + ":freelancer" });
         break;
+      case "MilestoneRejected":
+        kind = "rejected";
+        data = { hash: String(a.reasonHash).toLowerCase() };
+        out.push({ recipient: freelancer, kind: "milestone_rejected", title: `${clientName} rejected milestone ${n! + 1} of ${title}. Only that milestone is held: you can agree a split.`, key });
+        break;
+      case "DisputeEscalated":
+        kind = "escalated";
+        data = { hash: String(a.reasonHash).toLowerCase() };
+        out.push({ recipient: client, kind: "milestone_rejected", title: `${freelancerName} opened a dispute on milestone ${n! + 1} of ${title}. You can agree a split.`, key });
+        break;
+      case "SplitProposed": {
+        kind = "split_offered";
+        data = { toFreelancer: String(a.toFreelancer), nonce: Number(a.nonce) };
+        const byClient = String(a.by).toLowerCase() === client;
+        out.push({
+          recipient: byClient ? freelancer : client,
+          kind: "offer_received",
+          title: `${byClient ? clientName : freelancerName} offered a split on milestone ${n! + 1} of ${title}: ${tusd(a.toFreelancer as bigint)} ${sym} to the freelancer.`,
+          key,
+        });
+        break;
+      }
+      case "ArbitrationStarted": {
+        kind = "arbitration_started";
+        const byClient = String(a.by).toLowerCase() === client;
+        out.push({ recipient: byClient ? freelancer : client, kind: "sent_to_arbitration", title: `Milestone ${n! + 1} of ${title} was sent to an Accord arbitrator.`, key });
+        break;
+      }
+      case "DisputeResolved": {
+        kind = "resolved";
+        const how = (["settled", "ruled", "timed_out"] as const)[Number(a.how)] ?? "settled";
+        const hash = String(a.rulingHash).toLowerCase();
+        data = { toFreelancer: String(a.toFreelancer), toClient: String(a.toClient), how, ...(/^0x0+$/.test(hash) ? {} : { hash }) };
+        const what = `${tusd(a.toFreelancer as bigint)} ${sym} to the freelancer, ${tusd(a.toClient as bigint)} ${sym} back to the client`;
+        const verb = how === "ruled" ? "The arbitrator ruled" : how === "timed_out" ? "No ruling came in time, so it was split 50/50" : "You agreed a split";
+        // An agreed split is a payment; a ruling or a timeout is an outcome neither side chose.
+        const note: NotificationKind = how === "settled" ? "milestone_paid" : "ruling_made";
+        out.push({ recipient: client, kind: note, title: `Milestone ${n! + 1} of ${title} is settled. ${verb}: ${what}.`, key: key + ":client" });
+        out.push({ recipient: freelancer, kind: note, title: `Milestone ${n! + 1} of ${title} is settled. ${verb}: ${what}.`, key: key + ":freelancer" });
+        break;
+      }
       default:
-        // Disputes, endings and ratings are recorded here too; their notifications arrive with their pages.
+        // Endings and ratings are recorded here too.
         kind = e.eventName.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
     }
 
@@ -566,7 +691,130 @@ export async function contractTodos(user: User): Promise<Todo[]> {
       if (!isClient && m.status === "submitted" && now > deadline) {
         todos.push({ kind: "claim_payment", title: `Claim payment for milestone ${i + 1} of ${title}: the review time is over`, link, dueAt: null });
       }
+      const d = m.dispute;
+      if (m.status === "disputed" && d) {
+        const me = user.address;
+        if (d.offerBy && d.offerBy !== me) {
+          todos.push({ kind: "split_offer", title: `Answer the split offer on milestone ${i + 1} of ${title}`, link, dueAt: null });
+        } else if (!d.offerBy) {
+          todos.push({ kind: "dispute", title: `Milestone ${i + 1} of ${title} is disputed: offer a split`, link, dueAt: null });
+        }
+      }
+      if (m.status === "in_arbitration" && d && now > d.arbitrationAt + c.windows.arbitration) {
+        todos.push({ kind: "arbitration_timeout", title: `Milestone ${i + 1} of ${title}: no ruling in time, claim the 50/50 split`, link, dueAt: null });
+      }
     });
   });
   return todos;
+}
+
+// ---------------- Arbitration queue ----------------
+
+/** Whether this wallet is an Accord arbitrator on either escrow. */
+export async function isArbitrator(who: string): Promise<boolean> {
+  const [a, b] = await Promise.all([isArbitratorOn("tusd8", who), isArbitratorOn("sandbox", who)]);
+  return a || b;
+}
+
+/** Disputed milestones waiting for a ruling, oldest first. Only for arbitrators, never on their own contracts. */
+export async function listArbitrationCases(who: string): Promise<ArbitrationCase[]> {
+  if (!(await isArbitrator(who))) throw new HttpError(403, "Only Accord arbitrators can see the arbitration queue.");
+  const ids = await sql`
+    SELECT DISTINCT e.contract_id FROM contract_events e JOIN contracts c ON c.chain_id = e.contract_id
+    WHERE e.kind = 'arbitration_started' AND c.client <> ${who} AND c.freelancer <> ${who}`;
+  const cases: ArbitrationCase[] = [];
+  for (const { contract_id } of ids) {
+    const id = Number(contract_id);
+    if (!(await isArbitratorOn(fromContractKey(id).currency, who))) continue;
+    const room = await getContractRoom(id, who).catch(() => null);
+    if (!room) continue;
+    for (const m of room.milestones) {
+      if (m.status === "in_arbitration") {
+        const { milestones, activity, ...contract } = room;
+        void milestones;
+        void activity;
+        cases.push({ contract, milestone: m });
+      }
+    }
+  }
+  return cases.sort((x, y) => (x.milestone.dispute?.arbitrationAt ?? 0) - (y.milestone.dispute?.arbitrationAt ?? 0));
+}
+
+// ---------------- Payments ----------------
+
+/** Every money movement on the viewer's contracts, from verified escrow events, newest first, with totals. */
+export async function listMyPayments(who: string): Promise<{ items: PaymentItem[]; totals: PaymentTotals[] }> {
+  const rows = await sql`
+    SELECT e.tx_hash, e.kind, e.milestone, e.data, e.created_at, c.chain_id, c.client, c.freelancer, c.terms,
+           cu.display_name AS client_name, fu.display_name AS freelancer_name
+    FROM contract_events e
+    JOIN contracts c ON c.chain_id = e.contract_id
+    LEFT JOIN users cu ON cu.address = c.client
+    LEFT JOIN users fu ON fu.address = c.freelancer
+    WHERE (c.client = ${who} OR c.freelancer = ${who})
+      AND e.kind IN ('hired', 'paid', 'auto_paid', 'offer_declined', 'offer_withdrawn', 'resolved')
+    ORDER BY e.created_at DESC, e.log_index DESC
+    LIMIT 500`;
+  const items: PaymentItem[] = [];
+  const sums = new Map<Currency, { received: bigint; paidIn: bigint; released: bigint; refunded: bigint }>();
+  for (const r of rows) {
+    const key = Number(r.chain_id);
+    const currency = fromContractKey(key).currency;
+    const sym = symbolOf(currency);
+    const isClient = r.client === who;
+    const counterparty = (isClient ? (r.freelancer_name as string) : (r.client_name as string)) ?? "";
+    const data = r.data as Record<string, string>;
+    const sum = sums.get(currency) ?? { received: 0n, paidIn: 0n, released: 0n, refunded: 0n };
+    sums.set(currency, sum);
+    const n = r.milestone === null ? null : Number(r.milestone);
+    const push = (kind: PaymentItem["kind"], amount: bigint, label: string) => {
+      if (amount <= 0n) return;
+      const direction: PaymentItem["direction"] = kind === "escrow_in" ? "out" : kind === "refund" ? (isClient ? "in" : "out") : isClient ? "out" : "in";
+      items.push({
+        at: new Date(r.created_at as string).toISOString(),
+        contractId: key,
+        title: (r.terms as HireTerms).title,
+        milestone: n,
+        kind,
+        direction,
+        label,
+        amount: amount.toString(),
+        display: tusd(amount),
+        currency,
+        symbol: sym,
+        counterparty,
+        txHash: r.tx_hash as string,
+      });
+      if (kind === "escrow_in") sum.paidIn += amount;
+      if (kind === "released") (isClient ? (sum.released += amount) : (sum.received += amount));
+      if (kind === "refund") sum.refunded += amount;
+    };
+    const m = n === null ? "" : `Milestone ${n + 1}`;
+    switch (r.kind) {
+      case "hired":
+        if (isClient) push("escrow_in", BigInt(data.total ?? "0"), "Paid into escrow");
+        break;
+      case "paid":
+      case "auto_paid":
+        push("released", BigInt(data.amount ?? "0"), `${m} ${isClient ? "released" : "paid to you"}${r.kind === "auto_paid" ? " (auto-approved)" : ""}`);
+        break;
+      case "offer_declined":
+      case "offer_withdrawn":
+        if (isClient) push("refund", BigInt(data.amount ?? "0"), r.kind === "offer_declined" ? "Refunded: offer declined" : "Refunded: offer withdrawn");
+        break;
+      case "resolved":
+        push("released", BigInt(data.toFreelancer ?? "0"), `${m} dispute settled: ${isClient ? "to the freelancer" : "paid to you"}`);
+        if (isClient) push("refund", BigInt(data.toClient ?? "0"), `${m} dispute settled: back to you`);
+        break;
+    }
+  }
+  const totals: PaymentTotals[] = [...sums.entries()].map(([currency, v]) => ({
+    currency,
+    symbol: symbolOf(currency),
+    received: tusd(v.received),
+    paidIn: tusd(v.paidIn),
+    released: tusd(v.released),
+    refunded: tusd(v.refunded),
+  }));
+  return { items, totals };
 }

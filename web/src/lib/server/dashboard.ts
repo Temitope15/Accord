@@ -7,7 +7,7 @@ type TodoSource = (user: User) => Promise<Todo[]>;
 
 const profileTodos: TodoSource = async (user) =>
   user.role === "freelancer" && user.portfolio.length === 0
-    ? [{ kind: "add_portfolio", title: "Add a portfolio piece so clients can see your work", link: null, dueAt: null }]
+    ? [{ kind: "add_portfolio", title: "Add a portfolio piece so clients can see your work", link: "/dashboard/profile", dueAt: null }]
     : [];
 
 const firstJobTodo: TodoSource = async (user) => {

@@ -99,3 +99,13 @@
 .ct-fund-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ct-fund-row .jb-suffix { max-width: 220px; }
 .ct-mint-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: #fff4d6; border: 2px solid var(--ctrl-black); border-radius: 14px; font-size: 0.88rem; }
+
+/* Disputes */
+.db-btn-danger { background: #e5484d; color: #fff; border-color: var(--ctrl-black); }
+.db-btn-danger:disabled { opacity: 0.55; }
+.ct-dispute { background: #fff1ef; }
+.ct-dispute.is-resolved { background: var(--ctrl-light-green); }
+.ct-dispute q { display: block; margin: 6px 0; font-style: italic; }
+.ct-offer { background: #eef4ff; }
+.ct-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; }
+.ct-split .jb-field { max-width: 240px; }

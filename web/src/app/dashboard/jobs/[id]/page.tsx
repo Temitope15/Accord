@@ -217,7 +217,7 @@ function ProposalCard({
           <span className="db-avatar">{initials(f.name)}</span>
           <div>
             <div className="jb-person-name">
-              {f.name}
+              <Link href={`/people/${f.address}`} style={{ color: "inherit" }}>{f.name}</Link>
               <span className="db-verified" title="Name verified on-chain" aria-label="Verified on-chain">✔</span>
             </div>
             {f.headline && <small>{f.headline}</small>}

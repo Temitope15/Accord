@@ -16,6 +16,7 @@ import { ConfirmButton, Money, api, withCommas } from "@/components/jobs/parts";
 import { explorerTxUrl } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI } from "@/lib/contracts/abis";
 import { CURRENCY, fromContractKey } from "@/lib/currency";
+import { formatTUSD8, parseTUSD8 } from "@/lib/decimals";
 import type { ContractMilestone, ContractRoom } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 import "@/components/contracts/contracts.css";
@@ -75,6 +76,7 @@ export default function ContractRoomPage() {
   if (!room) return <div className="db-skeleton" style={{ minHeight: 360 }} />;
 
   const isClient = room.role === "client";
+  const isArbitrator = room.role === "arbitrator";
   const other = isClient ? room.freelancer : room.client;
 
   return (
@@ -85,10 +87,10 @@ export default function ContractRoomPage() {
             <div style={{ minWidth: 0 }}>
               <h1 className="jb-title">{room.title}</h1>
               <div className="ct-parties" style={{ marginTop: 8 }}>
-                <span>{room.client.name} <small>client</small></span>
+                <span><Link href={`/people/${room.client.address}`} style={{ color: "inherit" }}>{room.client.name}</Link> <small>client</small></span>
                 <span aria-hidden="true">↔</span>
                 <span>
-                  {room.freelancer.name} <span className="db-verified" title="Name verified on-chain">✔</span> <small>freelancer</small>
+                  <Link href={`/people/${room.freelancer.address}`} style={{ color: "inherit" }}>{room.freelancer.name}</Link> <span className="db-verified" title="Name verified on-chain">✔</span> <small>freelancer</small>
                 </span>
               </div>
             </div>
@@ -97,7 +99,12 @@ export default function ContractRoomPage() {
           <MoneyBar c={room} />
         </section>
 
-        {room.status === "offered" && <OfferBanner room={room} onDone={after} />}
+        {isArbitrator && (
+          <p className="jb-note">
+            You&apos;re viewing this contract as an Accord arbitrator. You can rule on milestones that were sent to arbitration.
+          </p>
+        )}
+        {room.status === "offered" && !isArbitrator && <OfferBanner room={room} onDone={after} />}
         {(room.status === "declined" || room.status === "withdrawn") && (
           <p className="jb-note">
             {room.status === "declined" ? `${room.freelancer.name} declined this offer.` : "The client withdrew this offer."} The full{" "}
@@ -114,9 +121,11 @@ export default function ContractRoomPage() {
           <div>
             <h2 id="ms-h" className="db-panel-title">Milestones</h2>
             <p className="db-panel-sub">
-              {isClient
-                ? `Approve each milestone to pay ${other.name} instantly from escrow.`
-                : "Submit each milestone when it's done. Approval pays you instantly."}
+              {isArbitrator
+                ? "Each milestone, with the work submitted and any dispute."
+                : isClient
+                  ? `Approve each milestone to pay ${other.name} instantly from escrow. If you reject one, only that milestone is held.`
+                  : "Submit each milestone when it's done. Approval pays you instantly."}
             </p>
           </div>
           {room.milestones.map((m) => (
@@ -207,6 +216,9 @@ function OfferBanner({ room, onDone }: { room: ContractRoom; onDone: () => Promi
 /** Which milestone needs the viewer now (opens by default and gets a highlight). */
 function needsMe(room: ContractRoom, m: ContractMilestone): boolean {
   if (room.status !== "active") return false;
+  if (room.role === "arbitrator") return m.status === "in_arbitration";
+  if (m.status === "disputed") return !m.dispute?.offer || m.dispute.offer.by !== room.role;
+  if (m.status === "in_arbitration") return !!m.dispute && Date.now() / 1000 > m.dispute.rulingDeadline;
   if (room.role === "client") return m.status === "submitted";
   return m.status === "in_progress" || m.status === "changes_requested" || (m.status === "submitted" && Date.now() / 1000 > m.reviewDeadline);
 }
@@ -215,7 +227,7 @@ function MilestoneCard({ room, m, onDone }: { room: ContractRoom; m: ContractMil
   const reduce = useReducedMotion();
   const mine = needsMe(room, m);
   const firstOpen = room.milestones.find((x) => needsMe(room, x))?.index === m.index;
-  const [open, setOpen] = useState(firstOpen || m.status === "submitted");
+  const [open, setOpen] = useState(firstOpen || m.status === "submitted" || m.status === "disputed" || m.status === "in_arbitration");
   useTick(30_000);
 
   return (
@@ -275,6 +287,8 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
   const i = m.index;
   const [changing, setChanging] = useState(false);
   const [comment, setComment] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
 
   const finish = async (hash: string) => {
     tx.setStage("saving");
@@ -294,12 +308,62 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
       setComment("");
     });
 
+  /** Client rejects (submitted) or freelancer escalates (after repeated change requests): opens a dispute. */
+  const openDispute = (fn: "reject" | "escalate") =>
+    tx.run(async () => {
+      const { hash } = await api<{ hash: `0x${string}` }>(`/api/contracts/${room.id}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ kind: "reason", milestone: i, text: reason }),
+      });
+      await finish(await tx.send({ ...ESCROW, functionName: fn, args: [id, i, hash] }));
+      setRejecting(false);
+      setReason("");
+    });
+
   const stages = (
     <>
       <TxStages stage={tx.stage} txHash={tx.txHash} />
       {tx.error && <p className="jb-error" role="alert">{tx.error}</p>}
     </>
   );
+
+  const reasonForm = (fn: "reject" | "escalate") => (
+    <div className="ct-form">
+      <label className="jb-field">
+        <span className="jb-label">{fn === "reject" ? "Why are you rejecting this work?" : "What's the disagreement?"}</span>
+        <textarea className="jb-textarea" style={{ minHeight: 110 }} maxLength={2000} value={reason} disabled={tx.busy} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <p className="jb-muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+        Only this milestone ({withCommas(m.display)} {room.symbol}) is held. Everything already paid stays paid. You can then agree a split
+        with {fn === "reject" ? room.freelancer.name : room.client.name}, or send it to an Accord arbitrator after{" "}
+        {duration(room.windows.negotiation)}.
+      </p>
+      <div className="jb-actions">
+        <button type="button" className="db-btn db-btn-danger db-btn-sm" disabled={tx.busy || !reason.trim()} onClick={() => void openDispute(fn)}>
+          {tx.busy ? "Working…" : fn === "reject" ? "Reject milestone" : "Open a dispute"}
+        </button>
+        <button type="button" className="db-btn db-btn-outline db-btn-sm" disabled={tx.busy} onClick={() => setRejecting(false)}>Cancel</button>
+      </div>
+    </div>
+  );
+
+  if (m.dispute || m.resolution || m.status === "disputed" || m.status === "in_arbitration" || m.status === "resolved") {
+    return (
+      <>
+        <Submission m={m} />
+        <DisputePanel room={room} m={m} tx={tx} finish={finish} />
+        {stages}
+      </>
+    );
+  }
+  if (room.role === "arbitrator") {
+    return (
+      <>
+        <Submission m={m} />
+        <p className="jb-muted" style={{ margin: 0 }}>No dispute on this milestone.</p>
+      </>
+    );
+  }
 
   if (m.status === "paid") {
     const paidTx = [...room.activity].reverse().find((a) => (a.kind === "paid" || a.kind === "auto_paid") && a.milestone === i);
@@ -343,7 +407,9 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
           {overdue ? "The review time is over: this milestone can be paid out now." : `Auto-approves in ${countdown(m.reviewDeadline)}`}
         </span>
         {isClient ? (
-          changing ? (
+          rejecting ? (
+            reasonForm("reject")
+          ) : changing ? (
             <div className="ct-form">
               <label className="jb-field">
                 <span className="jb-label">What needs to change?</span>
@@ -362,6 +428,7 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
                 {tx.busy ? "Paying…" : `Approve & pay ${withCommas(m.display)} ${room.symbol}`}
               </button>
               <button type="button" className="db-btn db-btn-outline" disabled={tx.busy} onClick={() => setChanging(true)}>Request changes</button>
+              <button type="button" className="db-link-btn" disabled={tx.busy} onClick={() => setRejecting(true)}>Reject</button>
             </div>
           )
         ) : overdue ? (
@@ -404,11 +471,210 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
       </>
     );
   }
+  const canEscalate = m.status === "changes_requested" && m.revisions >= 2;
   return (
     <>
       {request}
-      <SubmitForm room={room} m={m} tx={tx} onSubmitted={finish} />
+      {rejecting ? reasonForm("escalate") : <SubmitForm room={room} m={m} tx={tx} onSubmitted={finish} />}
+      {canEscalate && !rejecting && (
+        <p className="jb-muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+          Changes have been requested {m.revisions} times.{" "}
+          <button type="button" className="db-link-btn" disabled={tx.busy} onClick={() => setRejecting(true)}>
+            Open a dispute instead
+          </button>
+        </p>
+      )}
       {stages}
+    </>
+  );
+}
+
+const toRaw = (v: string): bigint | null => {
+  try {
+    return parseTUSD8(v.replace(/,/g, "").trim());
+  } catch {
+    return null;
+  }
+};
+
+/** A disputed milestone: the reason, the open offer, split offers, arbitration, and how it ended. */
+function DisputePanel({
+  room,
+  m,
+  tx,
+  finish,
+}: {
+  room: ContractRoom;
+  m: ContractMilestone;
+  tx: ReturnType<typeof useWalletTx>;
+  finish: (hash: string) => Promise<void>;
+}) {
+  const { escrow: ESCROW, chainId: id } = escrowOf(room.id);
+  const i = m.index;
+  const d = m.dispute;
+  const now = Date.now() / 1000;
+  const role = room.role;
+  const amount = BigInt(m.amount);
+  const half = formatTUSD8(amount / 2n);
+  const [split, setSplit] = useState(half);
+  const [ruling, setRuling] = useState("");
+  const raw = toRaw(split);
+  const splitOk = raw !== null && raw >= 0n && raw <= amount;
+  const rest = splitOk ? formatTUSD8(amount - raw!) : "…";
+  const nameOf = (r: "client" | "freelancer") => (r === "client" ? room.client.name : room.freelancer.name);
+  const sym = room.symbol;
+
+  const send = (functionName: string, args: readonly unknown[]) =>
+    tx.run(async () => finish(await tx.send({ ...ESCROW, functionName, args })));
+  const rule = () =>
+    tx.run(async () => {
+      const { hash } = await api<{ hash: `0x${string}` }>(`/api/contracts/${room.id}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ kind: "ruling", milestone: i, text: ruling }),
+      });
+      await finish(await tx.send({ ...ESCROW, functionName: "rule", args: [id, i, raw!, hash] }));
+    });
+
+  if (m.resolution) {
+    const r = m.resolution;
+    const how = r.how === "ruled" ? "The Accord arbitrator ruled" : r.how === "timed_out" ? "No ruling came in time, so it was split 50/50" : "Both sides agreed a split";
+    return (
+      <div className="ct-box ct-dispute is-resolved">
+        <span className="ct-box-label">Dispute settled</span>
+        <p>
+          {how}: <strong>{withCommas(r.toFreelancerDisplay)} {sym}</strong> to {room.freelancer.name},{" "}
+          <strong>{withCommas(r.toClientDisplay)} {sym}</strong> back to {room.client.name}.
+        </p>
+        {r.ruling && <q>{r.ruling}</q>}
+        <a href={explorerTxUrl(r.txHash)} target="_blank" rel="noopener noreferrer" className="db-link-btn">view transaction ↗</a>
+      </div>
+    );
+  }
+  if (!d) return <p className="jb-muted" style={{ margin: 0 }}>This milestone is {m.status.replace(/_/g, " ")}.</p>;
+
+  const header = (
+    <div className="ct-box ct-dispute">
+      <span className="ct-box-label">
+        {d.openedBy === "client" ? `${room.client.name} rejected this milestone` : `${room.freelancer.name} opened a dispute`}
+      </span>
+      {d.reason && <p>{d.reason}</p>}
+      <p className="jb-muted" style={{ margin: 0, fontSize: "0.86rem" }}>
+        Only this milestone ({withCommas(m.display)} {sym}) is held in escrow. Everything already approved has been paid.
+      </p>
+    </div>
+  );
+
+  // ---- In arbitration ----
+  if (m.status === "in_arbitration") {
+    const late = now > d.rulingDeadline;
+    return (
+      <>
+        {header}
+        {role === "arbitrator" ? (
+          <div className="ct-form">
+            <span className="jb-label">Your ruling</span>
+            <div className="ct-split">
+              <label className="jb-field">
+                <span className="jb-muted">To {room.freelancer.name}</span>
+                <span className="jb-suffix">
+                  <input className="jb-input" inputMode="decimal" value={split} disabled={tx.busy} onChange={(e) => setSplit(e.target.value)} />
+                  <span>{sym}</span>
+                </span>
+              </label>
+              <span className="jb-muted">Back to {room.client.name}: <strong>{withCommas(rest)} {sym}</strong></span>
+            </div>
+            <label className="jb-field">
+              <span className="jb-muted">Why (both sides will see this)</span>
+              <textarea className="jb-textarea" style={{ minHeight: 100 }} maxLength={2000} value={ruling} disabled={tx.busy} onChange={(e) => setRuling(e.target.value)} />
+            </label>
+            <div className="jb-actions">
+              <button type="button" className="db-btn db-btn-primary" disabled={tx.busy || !splitOk || !ruling.trim()} onClick={() => void rule()}>
+                {tx.busy ? "Ruling…" : "Rule and pay out"}
+              </button>
+            </div>
+            {late && <p className="jb-error" style={{ margin: 0 }}>The ruling deadline has passed: either side can now split it 50/50.</p>}
+          </div>
+        ) : (
+          <>
+            <span className="ct-clock">
+              <Icon name="clock" size={16} />
+              {late ? "The arbitrator didn't rule in time." : `An Accord arbitrator will rule within ${countdown(d.rulingDeadline)}.`}
+            </span>
+            {late && (
+              <div className="jb-actions">
+                <button type="button" className="db-btn db-btn-primary" disabled={tx.busy} onClick={() => void send("claimArbitrationTimeout", [id, i])}>
+                  {tx.busy ? "Working…" : `Split it 50/50 now (${withCommas(formatTUSD8(amount - amount / 2n))} / ${withCommas(half)} ${sym})`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </>
+    );
+  }
+
+  // ---- Disputed: negotiate ----
+  const theirOffer = d.offer && d.offer.by !== role ? d.offer : null;
+  const myOffer = d.offer && d.offer.by === role ? d.offer : null;
+  const canArbitrate = now > d.arbitrationOpensAt;
+  return (
+    <>
+      {header}
+      {d.offer && (
+        <div className="ct-box ct-offer">
+          <span className="ct-box-label">{myOffer ? "Your offer" : `Offer from ${nameOf(d.offer.by)}`}</span>
+          <p>
+            <strong>{withCommas(d.offer.toFreelancerDisplay)} {sym}</strong> to {room.freelancer.name},{" "}
+            <strong>{withCommas(d.offer.toClientDisplay)} {sym}</strong> back to {room.client.name}.
+          </p>
+          {theirOffer && role !== "arbitrator" && (
+            <div className="jb-actions">
+              <button type="button" className="db-btn db-btn-primary db-btn-sm" disabled={tx.busy} onClick={() => void send("acceptSplit", [id, i, theirOffer.nonce])}>
+                {tx.busy ? "Working…" : "Accept this split"}
+              </button>
+            </div>
+          )}
+          {myOffer && <small className="jb-muted">Waiting for {nameOf(myOffer.by === "client" ? "freelancer" : "client")} to accept.</small>}
+        </div>
+      )}
+      {role !== "arbitrator" && (
+        <div className="ct-form">
+          <span className="jb-label">{d.offer ? "Make a different offer" : "Offer a split"}</span>
+          <div className="ct-split">
+            <label className="jb-field">
+              <span className="jb-muted">To {room.freelancer.name}</span>
+              <span className="jb-suffix">
+                <input className="jb-input" inputMode="decimal" value={split} disabled={tx.busy} onChange={(e) => setSplit(e.target.value)} />
+                <span>{sym}</span>
+              </span>
+            </label>
+            <span className="jb-muted">Back to {room.client.name}: <strong>{withCommas(rest)} {sym}</strong></span>
+          </div>
+          <div className="jb-actions">
+            <button type="button" className="db-btn db-btn-outline db-btn-sm" disabled={tx.busy || !splitOk} onClick={() => void send("proposeSplit", [id, i, raw!])}>
+              {tx.busy ? "Working…" : "Send offer"}
+            </button>
+          </div>
+          <p className="jb-muted" style={{ margin: 0, fontSize: "0.86rem" }}>
+            When the other side accepts, the escrow pays it out immediately. No fees.
+          </p>
+        </div>
+      )}
+      {role !== "arbitrator" &&
+        (canArbitrate ? (
+          <div className="jb-actions">
+            <ConfirmButton
+              label="Send to an Accord arbitrator"
+              confirm="Yes, let an arbitrator decide"
+              onConfirm={async () => void (await send("startArbitration", [id, i]))}
+            />
+          </div>
+        ) : (
+          <span className="ct-clock">
+            <Icon name="clock" size={16} />
+            If you can&apos;t agree, either of you can send this to an Accord arbitrator in {countdown(d.arbitrationOpensAt)}.
+          </span>
+        ))}
     </>
   );
 }

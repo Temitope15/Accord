@@ -12,6 +12,7 @@
     "contracts:verify-tusd8": "node --env-file-if-exists=.env scripts/verify-aevum-tusd8.mjs",
     "contracts:deploy": "node --env-file-if-exists=.env scripts/deploy-aevum.mjs",
     "contracts:deploy-sandbox": "node --env-file-if-exists=.env scripts/deploy-sandbox.mjs",
+    "arbitrator:add": "node --env-file-if-exists=.env --env-file-if-exists=web/.env.local scripts/add-arbitrator.mjs",
     "test": "npm run contracts:compile && npm run contracts:test",
     "contracts:smoke": "node --env-file-if-exists=.env scripts/smoke-aevum.mjs",
     "db:migrate": "node --env-file=web/.env.local scripts/db-migrate.mjs",

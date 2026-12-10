@@ -117,6 +117,13 @@ function Shell({ user, onSignOut, children }: { user: User; onSignOut: () => voi
 
 function Sidebar({ user, pathname, onSignOut }: { user: User; pathname: string; onSignOut: () => void }) {
   const active = activeHref(pathname);
+  const [arbitrator, setArbitrator] = useState(false);
+  useEffect(() => {
+    fetch("/api/arbitration", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => setArbitrator(Boolean(b?.isArbitrator)))
+      .catch(() => {});
+  }, [user.address]);
   return (
     <div className="db-sidebar-inner">
       <Link href="/" className="db-brand">
@@ -124,7 +131,7 @@ function Sidebar({ user, pathname, onSignOut }: { user: User; pathname: string; 
       </Link>
 
       <nav className="db-nav" aria-label="Dashboard">
-        {navFor(user.role).map((section) => (
+        {navFor(user.role, arbitrator).map((section) => (
           <div key={section.title} className="db-nav-section">
             <p className="db-nav-heading">{section.title}</p>
             {section.items.map((item) =>

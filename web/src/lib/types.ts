@@ -254,6 +254,38 @@ export interface ContractMilestone {
   submission: SubmissionNote | null;
   /** The client's latest change request, if changes were requested */
   changeRequest: string | null;
+  /** Set while a milestone is disputed or in arbitration (and kept once resolved). */
+  dispute: MilestoneDispute | null;
+  /** How a disputed milestone ended. */
+  resolution: DisputeResolution | null;
+}
+
+export interface MilestoneDispute {
+  /** Who opened it: the client by rejecting, or the freelancer by escalating. */
+  openedBy: "client" | "freelancer";
+  reason: string | null;
+  openedAt: number;
+  /** Unix seconds after which either side may send it to an arbitrator. */
+  arbitrationOpensAt: number;
+  /** 0 until arbitration starts. */
+  arbitrationAt: number;
+  /** Unix seconds after which anyone may split it 50/50 if no ruling came. 0 until arbitration starts. */
+  rulingDeadline: number;
+  offer: {
+    by: "client" | "freelancer";
+    toFreelancer: string;
+    toFreelancerDisplay: string;
+    toClientDisplay: string;
+    nonce: number;
+  } | null;
+}
+
+export interface DisputeResolution {
+  how: "settled" | "ruled" | "timed_out";
+  toFreelancerDisplay: string;
+  toClientDisplay: string;
+  ruling: string | null;
+  txHash: string;
 }
 
 export interface ActivityItem {
@@ -261,7 +293,7 @@ export interface ActivityItem {
   milestone: number | null;
   at: string;
   txHash: string;
-  actor: "client" | "freelancer" | "anyone";
+  actor: "client" | "freelancer" | "arbitrator" | "anyone";
   text: string;
   detail: string | null;
 }
@@ -279,7 +311,8 @@ export interface ContractSummary {
   symbol: string;
   jobId: string;
   title: string;
-  role: "client" | "freelancer";
+  /** An arbitrator is an Accord reviewer who can read any contract and rule on disputes. */
+  role: "client" | "freelancer" | "arbitrator";
   client: Party;
   freelancer: Party;
   status: ContractStatus;
@@ -291,10 +324,47 @@ export interface ContractSummary {
   hiredAt: string;
 }
 
+/** One disputed milestone waiting for an arbitrator's ruling. */
+export interface ArbitrationCase {
+  contract: ContractSummary;
+  milestone: ContractMilestone;
+}
+
 export interface ContractRoom extends ContractSummary {
   windows: EscrowWindows;
   acceptedAt: number;
   hireTx: string;
   milestones: ContractMilestone[];
   activity: ActivityItem[];
+}
+
+// ---- Payments ----
+
+export interface PaymentItem {
+  at: string;
+  contractId: number;
+  title: string;
+  /** null for whole-contract movements (hire, refunds of an offer) */
+  milestone: number | null;
+  /** escrow_in: client paid into escrow · released: paid to the freelancer · refund: back to the client */
+  kind: "escrow_in" | "released" | "refund";
+  /** From the viewer's side: money that left their wallet, arrived in it, or moved between others. */
+  direction: "in" | "out";
+  label: string;
+  amount: string;
+  display: string;
+  currency: Currency;
+  symbol: string;
+  counterparty: string;
+  txHash: string;
+}
+
+export interface PaymentTotals {
+  currency: Currency;
+  symbol: string;
+  /** Freelancer: received. Client: paid into escrow, released to freelancers, refunded. */
+  received: string;
+  paidIn: string;
+  released: string;
+  refunded: string;
 }

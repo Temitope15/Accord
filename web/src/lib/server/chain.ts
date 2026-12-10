@@ -28,7 +28,17 @@ export const MILESTONE_STATUS: MilestoneStatus[] = [
   "refunded",
 ];
 
+export interface ChainDispute {
+  openedAt: number;
+  arbitrationAt: number;
+  offerBy: string | null;
+  offerToFreelancer: bigint;
+  offerNonce: number;
+  reasonHash: string;
+}
+
 export interface ChainMilestone {
+  dispute: ChainDispute | null;
   amount: bigint;
   dueDate: number;
   submittedAt: number;
@@ -82,7 +92,15 @@ async function readFresh(id: number): Promise<ChainContract> {
           publicClient.readContract({ ...base, functionName: "getJob", args: [BigInt(chainId)], blockNumber }),
           publicClient.readContract({ ...base, functionName: "getMilestones", args: [BigInt(chainId)], blockNumber }),
         ]);
-        return toChainContract(id, job, ms);
+        // Dispute details only for milestones that have (or had) a dispute, read at the same block.
+        const disputes = await Promise.all(
+          ms.map((m, i) =>
+            DISPUTE_STATES.has(MILESTONE_STATUS[m.status])
+              ? publicClient.readContract({ ...base, functionName: "getDispute", args: [BigInt(chainId), i], blockNumber })
+              : Promise.resolve(null)
+          )
+        );
+        return toChainContract(id, job, ms, disputes);
       }
     } catch (err) {
       if (Date.now() > until) throw err;
@@ -92,13 +110,19 @@ async function readFresh(id: number): Promise<ChainContract> {
   }
 }
 
+const DISPUTE_STATES = new Set<MilestoneStatus>(["disputed", "in_arbitration", "resolved"]);
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+type RawDispute = Awaited<ReturnType<typeof readDisputeAbi>>;
 type RawJob = Awaited<ReturnType<typeof readJobAbi>>;
 type RawMilestones = Awaited<ReturnType<typeof readMilestonesAbi>>;
 // Type helpers only (never called): give the raw struct types viem infers from the ABI.
 const readJobAbi = () => publicClient.readContract({ address: ACCORD_ESCROW_ADDRESS, abi: ACCORD_ESCROW_ABI, functionName: "getJob", args: [0n] });
 const readMilestonesAbi = () => publicClient.readContract({ address: ACCORD_ESCROW_ADDRESS, abi: ACCORD_ESCROW_ABI, functionName: "getMilestones", args: [0n] });
 
-function toChainContract(id: number, job: RawJob, ms: RawMilestones): ChainContract {
+const readDisputeAbi = () => publicClient.readContract({ address: ACCORD_ESCROW_ADDRESS, abi: ACCORD_ESCROW_ABI, functionName: "getDispute", args: [0n, 0] });
+
+function toChainContract(id: number, job: RawJob, ms: RawMilestones, disputes: (RawDispute | null)[]): ChainContract {
   return {
     id,
     ...fromContractKey(id),
@@ -118,7 +142,17 @@ function toChainContract(id: number, job: RawJob, ms: RawMilestones): ChainContr
       endNotice: Number(job.windows.endNotice),
     },
     status: CONTRACT_STATUS[job.status] ?? "none",
-    milestones: ms.map((m) => ({
+    milestones: ms.map((m, i) => ({
+      dispute: disputes[i]
+        ? {
+            openedAt: Number(disputes[i]!.openedAt),
+            arbitrationAt: Number(disputes[i]!.arbitrationAt),
+            offerBy: disputes[i]!.offerBy === ZERO_ADDRESS ? null : disputes[i]!.offerBy.toLowerCase(),
+            offerToFreelancer: disputes[i]!.offerToFreelancer,
+            offerNonce: Number(disputes[i]!.offerNonce),
+            reasonHash: disputes[i]!.reasonHash.toLowerCase(),
+          }
+        : null,
       amount: m.amount,
       dueDate: Number(m.dueDate),
       submittedAt: Number(m.submittedAt),
@@ -184,9 +218,32 @@ export function escrowEvents(receipt: TransactionReceipt & { currency: Currency 
 
 /** Escrow windows used for new hires. `ESCROW_WINDOWS=demo` makes them minutes, for live demos. */
 export function hireWindows(): EscrowWindows {
+  // "fast": the contract's 1-minute minimum, for automated tests only.
+  if (process.env.ESCROW_WINDOWS === "fast") return { review: 60, negotiation: 60, arbitration: 60, endNotice: 60 };
   if (process.env.ESCROW_WINDOWS === "demo") {
     return { review: 600, negotiation: 300, arbitration: 600, endNotice: 300 };
   }
   const day = 86_400;
   return { review: 7 * day, negotiation: 3 * day, arbitration: 7 * day, endNotice: 3 * day };
+}
+
+const arbitratorCache = new Map<string, { at: number; value: Promise<boolean> }>();
+
+/** Whether `address` is an Accord arbitrator on the escrow for `currency` (cached for a minute). */
+export function isArbitratorOn(currency: Currency, address: string): Promise<boolean> {
+  const key = `${currency}:${address.toLowerCase()}`;
+  const hit = arbitratorCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value;
+  const escrow = CURRENCY[currency].escrow;
+  const value =
+    escrow.toLowerCase() === ZERO_ADDRESS
+      ? Promise.resolve(false)
+      : publicClient
+          .readContract({ address: escrow, abi: ACCORD_ESCROW_ABI, functionName: "isArbitrator", args: [address as `0x${string}`] })
+          .catch(() => {
+            arbitratorCache.delete(key);
+            return false;
+          });
+  arbitratorCache.set(key, { at: Date.now(), value });
+  return value;
 }

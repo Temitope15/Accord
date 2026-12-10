@@ -80,7 +80,9 @@ export function ClientCard({ client }: { client: Client }) {
       <div className="jb-person">
         <span className="db-avatar">{initials(client.name)}</span>
         <div>
-          <div className="jb-person-name">{client.name}</div>
+          <div className="jb-person-name">
+            <Link href={`/people/${client.address}`} style={{ color: "inherit" }}>{client.name}</Link>
+          </div>
           {client.company && <small>{client.company}</small>}
         </div>
       </div>
