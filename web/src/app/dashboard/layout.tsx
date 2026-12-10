@@ -152,8 +152,17 @@ function Sidebar({ user, pathname, onSignOut }: { user: User; pathname: string; 
 
       <div className="db-help">
         <span className="db-help-icon"><Icon name="shield" size={20} /></span>
-        <strong>Your money is protected</strong>
-        <p>Payments wait in escrow until the work is approved, and every step is on-chain.</p>
+        {user.role === "client" ? (
+          <>
+            <strong>Pay only for approved work</strong>
+            <p>Your money waits in escrow and is released one milestone at a time, only when you approve it.</p>
+          </>
+        ) : (
+          <>
+            <strong>Your pay is protected</strong>
+            <p>The client&apos;s money is locked in escrow before you start, and every approved milestone pays you instantly.</p>
+          </>
+        )}
         <Link href="/#how-it-works" className="db-btn db-btn-dark db-btn-block">How it works</Link>
       </div>
 

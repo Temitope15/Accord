@@ -127,6 +127,12 @@ describe("Hire & contract room (live on Aevum)", { skip: !live && "needs DEPLOYE
     assert.equal(r.body.terms.freelancerName, "Smoke Test Studio");
     assert.deepEqual(r.body.terms.milestones.map((m) => m.amount), ["10000", "25000"]);
     assert.equal(r.body.total, "35000");
+    assert.equal(r.body.currency, "tusd8"); // the job's currency by default
+    // The client can choose to pay a tUSD8 job in sandbox dollars instead.
+    const sb = await prep(c.client, { proposalId: s.proposal, currency: "sandbox" });
+    assert.equal(sb.body.currency, "sandbox");
+    assert.equal(sb.body.terms.currency, "sandbox");
+    assert.equal((await prep(c.client, { proposalId: s.proposal, currency: "doge" })).status, 400);
     s.plan = r.body;
   });
 

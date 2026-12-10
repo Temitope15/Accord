@@ -3,6 +3,7 @@
 // My contracts (client or freelancer): live status and money from the chain.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { Icon } from "@/components/dashboard/icons";
 import { timeAgo } from "@/components/dashboard/NotificationsProvider";
 import { ContractPill, MoneyBar } from "@/components/contracts/parts";
@@ -13,6 +14,8 @@ import "@/components/jobs/jobs.css";
 import "@/components/contracts/contracts.css";
 
 export default function Contracts() {
+  const { user } = useAuth();
+  const isClient = user?.role === "client";
   const [items, setItems] = useState<ContractSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,7 +32,11 @@ export default function Contracts() {
     <div className="jb-page">
       <section className="db-panel">
         <h1 className="jb-title">Contracts</h1>
-        <p className="jb-sub">Every contract is paid through escrow. Status and money come straight from the blockchain.</p>
+        <p className="jb-sub">
+          {isClient
+            ? "Everyone you've hired. Your money waits in escrow and is released only when you approve each milestone."
+            : "Every client who has hired you. Their money is already in escrow, and each milestone they approve pays you instantly."}
+        </p>
       </section>
 
       {error && <p className="jb-error" role="alert">{error}</p>}
@@ -38,7 +45,17 @@ export default function Contracts() {
       ) : items && items.length === 0 ? (
         <div className="db-empty db-empty--center">
           <Icon name="handshake" size={28} />
-          <span>No contracts yet. They appear here once a client hires.</span>
+          {isClient ? (
+            <>
+              <span>No contracts yet. When you hire a freelancer from one of your jobs, the contract shows up here.</span>
+              <Link href="/dashboard/jobs" className="db-btn db-btn-primary db-btn-sm">Review proposals on my jobs</Link>
+            </>
+          ) : (
+            <>
+              <span>No contracts yet. When a client hires you, the offer shows up here for you to accept.</span>
+              <Link href="/jobs" className="db-btn db-btn-primary db-btn-sm">Find work</Link>
+            </>
+          )}
         </div>
       ) : (
         <div className="jb-list">

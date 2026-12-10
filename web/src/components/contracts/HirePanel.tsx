@@ -10,7 +10,7 @@ import { Money, api, withCommas } from "@/components/jobs/parts";
 import { FAUCET_URL, publicClient } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI, ITUSD8_ABI } from "@/lib/contracts/abis";
 import { AEVUM_CHAIN_ID } from "@/lib/contracts/config";
-import { CURRENCY } from "@/lib/currency";
+import { CURRENCY, type Currency, isSandboxEnabled } from "@/lib/currency";
 import { formatTUSD8, parseTUSD8 } from "@/lib/decimals";
 import type { HirePlan, Job, ReceivedProposal } from "@/lib/types";
 import { MAX_SANDBOX_MINT, useSandboxMint, useTokenBalance } from "./TestMoney";
@@ -53,8 +53,9 @@ export function HirePanel({
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const owner = address as `0x${string}` | undefined;
-  const cur = CURRENCY[job.currency];
-  const sandbox = job.currency === "sandbox";
+  const [currency, setCurrency] = useState<Currency>(job.currency);
+  const cur = CURRENCY[currency];
+  const sandbox = currency === "sandbox";
   const minter = useSandboxMint();
   const gas = useBalance({ address: owner, chainId: AEVUM_CHAIN_ID, query: { enabled: open && !!owner } });
   const usd = useTokenBalance(cur.token, open);
@@ -64,6 +65,7 @@ export function HirePanel({
     if (!open) return;
     tx.reset();
     minter.reset();
+    setCurrency(job.currency);
     setAmounts(job.milestones.map((m) => m.display));
     setPreview(null);
     setPreviewError(null);
@@ -102,7 +104,7 @@ export function HirePanel({
     tx.run(async () => {
       const plan = await api<HirePlan>("/api/contracts/prepare", {
         method: "POST",
-        body: JSON.stringify({ proposalId: proposal.id, amounts: amounts.map((a) => a.trim()) }),
+        body: JSON.stringify({ proposalId: proposal.id, amounts: amounts.map((a) => a.trim()), currency }),
       });
       // Always the escrow for the currency the server planned (the job's), never a client-side guess.
       const { token, escrow: escrowAddress } = CURRENCY[plan.currency];
@@ -176,6 +178,33 @@ export function HirePanel({
                 </div>
               )}
 
+              {isSandboxEnabled() && (
+                <div className="jb-currency" role="radiogroup" aria-label="Pay in" style={{ marginBottom: 0 }}>
+                  {(
+                    [
+                      ["tusd8", "Pay in tUSD8", "From the QDay faucet"],
+                      ["sandbox", "Pay in sandbox dollars", "Test money you can fund in any amount"],
+                    ] as const
+                  ).map(([c, name, help]) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={currency === c}
+                      disabled={tx.busy || minter.busy}
+                      className={`jb-cat jb-currency-opt${currency === c ? " is-selected" : ""}`}
+                      onClick={() => {
+                        setCurrency(c);
+                        minter.reset();
+                      }}
+                    >
+                      <strong>{name}</strong>
+                      <small>{help}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="jb-head">
                 <h3 className="jb-label" style={{ margin: 0 }}>Milestones</h3>
                 {price !== budget && (
@@ -213,7 +242,7 @@ export function HirePanel({
               </ol>
               <div className="jb-total">
                 <span>Paid into escrow now</span>
-                <Money display={formatTUSD8(total)} currency={job.currency} />
+                <Money display={formatTUSD8(total)} currency={currency} />
               </div>
 
               <div className="ct-rules">

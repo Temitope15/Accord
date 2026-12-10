@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { keccak256, toBytes } from "viem";
 import { z } from "zod";
-import { CURRENCIES, type Currency, contractKey, fromContractKey, symbolOf } from "@/lib/currency";
+import { CURRENCIES, type Currency, contractKey, fromContractKey, isSandboxEnabled, symbolOf } from "@/lib/currency";
 import { formatTUSD8 } from "@/lib/decimals";
 import { computePayeeIdentityHash, hashCanonicalJson } from "@/lib/hashing";
 import {
@@ -51,6 +51,8 @@ const tusd = (v: bigint) => formatTUSD8(v);
 const PrepareBody = z.object({
   proposalId: z.string().regex(uuid, "Invalid proposal."),
   amounts: z.array(amountSchema("Each milestone amount")).min(1).max(10).optional(),
+  /** The client may pay in either currency, whatever the job was posted in. */
+  currency: z.enum(CURRENCIES).optional(),
 });
 
 type StoredMilestone = { title: string; criteria: string; amount: string; dueInDays: number };
@@ -94,8 +96,9 @@ export async function prepareHire(client: string, raw: unknown): Promise<HirePla
     })),
     windows: hireWindows(),
     createdAt: now,
-    currency: row.currency as Currency,
+    currency: body.currency ?? (row.currency as Currency),
   };
+  if (terms.currency === "sandbox" && !isSandboxEnabled()) throw new HttpError(400, "Sandbox dollars aren't available right now.");
   const total = terms.milestones.reduce((s, m) => s + BigInt(m.amount), 0n);
   return {
     terms,
@@ -162,11 +165,10 @@ export async function recordHire(client: string, raw: unknown): Promise<{ id: nu
   if ((terms.currency ?? "tusd8") !== currency) throw mismatch();
 
   const [p] = await sql`
-    SELECT p.freelancer, j.client, j.title, j.milestones, j.currency
+    SELECT p.freelancer, j.client, j.title, j.milestones
     FROM proposals p JOIN jobs j ON j.id = p.job_id
     WHERE p.id = ${terms.proposalId} AND j.id = ${terms.jobId}`;
   if (!p || p.client !== client || p.freelancer !== terms.freelancer || p.title !== terms.title) throw mismatch();
-  if (p.currency !== currency) throw mismatch();
   const jobMs = p.milestones as StoredMilestone[];
   if (
     jobMs.length !== terms.milestones.length ||
@@ -198,7 +200,8 @@ export async function recordHire(client: string, raw: unknown): Promise<{ id: nu
 
   // Each step below is idempotent, so a retry after a partial failure finishes the job.
   await sql`UPDATE proposals SET status = 'hired', updated_at = now() WHERE id = ${terms.proposalId}`;
-  await sql`UPDATE jobs SET status = 'hired' WHERE id = ${terms.jobId} AND status = 'open'`;
+  // The job now shows the currency it was actually paid in.
+  await sql`UPDATE jobs SET status = 'hired', currency = ${currency} WHERE id = ${terms.jobId} AND status = 'open'`;
   const declined = await sql`
     UPDATE proposals SET status = 'declined', updated_at = now()
     WHERE job_id = ${terms.jobId} AND id <> ${terms.proposalId} AND status = 'submitted'
