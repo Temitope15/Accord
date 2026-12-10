@@ -11,6 +11,7 @@
     "contracts:test": "node --test --test-reporter=spec \"test/contracts/*.test.mjs\"",
     "contracts:verify-tusd8": "node --env-file-if-exists=.env scripts/verify-aevum-tusd8.mjs",
     "contracts:deploy": "node --env-file-if-exists=.env scripts/deploy-aevum.mjs",
+    "contracts:deploy-sandbox": "node --env-file-if-exists=.env scripts/deploy-sandbox.mjs",
     "test": "npm run contracts:compile && npm run contracts:test",
     "contracts:smoke": "node --env-file-if-exists=.env scripts/smoke-aevum.mjs",
     "db:migrate": "node --env-file=web/.env.local scripts/db-migrate.mjs",

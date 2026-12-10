@@ -3,29 +3,39 @@
 import { isEscrowDeployed, publicClient } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI } from "@/lib/contracts/abis";
 import { ACCORD_ESCROW_ADDRESS } from "@/lib/contracts/config";
+import { CURRENCY, isSandboxEnabled } from "@/lib/currency";
 import type { TrackRecord } from "@/lib/types";
 
 const TTL_MS = 60_000;
 const cache = new Map<string, { at: number; value: Promise<TrackRecord | null> }>();
 
+type RawRecord = Awaited<ReturnType<typeof readOne>>;
+const readOne = (escrow: `0x${string}`, address: string) =>
+  publicClient.readContract({ address: escrow, abi: ACCORD_ESCROW_ABI, functionName: "getRecord", args: [address as `0x${string}`] });
+
+/**
+ * Jobs, ratings and disputes count across both escrows (tUSD8 and sandbox dollars). Money earned and spent is
+ * tUSD8 only, so play money never inflates a real-looking total.
+ */
 async function read(address: string): Promise<TrackRecord | null> {
   if (!isEscrowDeployed()) return null;
   try {
-    const r = await publicClient.readContract({
-      address: ACCORD_ESCROW_ADDRESS,
-      abi: ACCORD_ESCROW_ABI,
-      functionName: "getRecord",
-      args: [address as `0x${string}`],
-    });
+    const sandbox: Promise<RawRecord | null> = isSandboxEnabled()
+      ? readOne(CURRENCY.sandbox.escrow, address).catch(() => null)
+      : Promise.resolve(null);
+    const [r, s] = await Promise.all([readOne(ACCORD_ESCROW_ADDRESS, address), sandbox]);
+    const sum = (k: "jobsCompletedAsFreelancer" | "jobsCompletedAsClient" | "ratingSum" | "ratingCount" | "disputes" | "contractsEnded") =>
+      Number(r[k]) + Number(s?.[k] ?? 0);
+    const ratingCount = sum("ratingCount");
     return {
-      jobsAsFreelancer: Number(r.jobsCompletedAsFreelancer),
-      jobsAsClient: Number(r.jobsCompletedAsClient),
+      jobsAsFreelancer: sum("jobsCompletedAsFreelancer"),
+      jobsAsClient: sum("jobsCompletedAsClient"),
       earned: r.earned.toString(),
       spent: r.spent.toString(),
-      rating: r.ratingCount > 0 ? Math.round((Number(r.ratingSum) / Number(r.ratingCount)) * 10) / 10 : null,
-      ratingCount: Number(r.ratingCount),
-      disputes: Number(r.disputes),
-      contractsEnded: Number(r.contractsEnded),
+      rating: ratingCount > 0 ? Math.round((sum("ratingSum") / ratingCount) * 10) / 10 : null,
+      ratingCount,
+      disputes: sum("disputes"),
+      contractsEnded: sum("contractsEnded"),
     };
   } catch {
     return null;

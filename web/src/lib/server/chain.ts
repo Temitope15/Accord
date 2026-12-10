@@ -4,10 +4,9 @@ import { parseEventLogs, type TransactionReceipt } from "viem";
 import { publicClient } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI, ACCORD_PAYEE_REGISTRY_ABI } from "@/lib/contracts/abis";
 import { ACCORD_ESCROW_ADDRESS, PAYEE_REGISTRY_ADDRESS } from "@/lib/contracts/config";
+import { CURRENCY, type Currency, currencyOfEscrow, fromContractKey } from "@/lib/currency";
 import { HttpError } from "@/lib/server/http";
 import type { ContractStatus, EscrowWindows, MilestoneStatus } from "@/lib/types";
-
-const ESCROW = ACCORD_ESCROW_ADDRESS.toLowerCase();
 
 export const CONTRACT_STATUS: (ContractStatus | "none")[] = [
   "none",
@@ -39,7 +38,10 @@ export interface ChainMilestone {
 }
 
 export interface ChainContract {
+  /** The app's contract key (see contractKey); chainId is the id inside its escrow. */
   id: number;
+  chainId: number;
+  currency: Currency;
   client: string;
   freelancer: string;
   jobIdHash: string;
@@ -66,7 +68,8 @@ export function touched(id: number, block: bigint) {
 }
 
 async function readFresh(id: number): Promise<ChainContract> {
-  const base = { address: ACCORD_ESCROW_ADDRESS, abi: ACCORD_ESCROW_ABI } as const;
+  const { currency, chainId } = fromContractKey(id);
+  const base = { address: CURRENCY[currency].escrow, abi: ACCORD_ESCROW_ABI } as const;
   const min = minBlock.get(id) ?? 0n;
   // Aevum's RPC is load-balanced: pin both reads to one block that is at least `min`, retrying while the
   // node we reach is behind (a node without that block errors, and we try again).
@@ -76,8 +79,8 @@ async function readFresh(id: number): Promise<ChainContract> {
       const blockNumber = await publicClient.getBlockNumber({ cacheTime: 0 });
       if (blockNumber >= min) {
         const [job, ms] = await Promise.all([
-          publicClient.readContract({ ...base, functionName: "getJob", args: [BigInt(id)], blockNumber }),
-          publicClient.readContract({ ...base, functionName: "getMilestones", args: [BigInt(id)], blockNumber }),
+          publicClient.readContract({ ...base, functionName: "getJob", args: [BigInt(chainId)], blockNumber }),
+          publicClient.readContract({ ...base, functionName: "getMilestones", args: [BigInt(chainId)], blockNumber }),
         ]);
         return toChainContract(id, job, ms);
       }
@@ -98,6 +101,7 @@ const readMilestonesAbi = () => publicClient.readContract({ address: ACCORD_ESCR
 function toChainContract(id: number, job: RawJob, ms: RawMilestones): ChainContract {
   return {
     id,
+    ...fromContractKey(id),
     client: job.client.toLowerCase(),
     freelancer: job.freelancer.toLowerCase(),
     jobIdHash: job.jobId.toLowerCase(),
@@ -153,7 +157,7 @@ export const isTxHash = (v: unknown): v is `0x${string}` => typeof v === "string
  * but Aevum's RPC is load-balanced and the node we reach can lag several seconds behind, so keep asking for
  * up to ~15 s (serverless functions here allow 26 s).
  */
-export async function escrowReceipt(txHash: string): Promise<TransactionReceipt> {
+export async function escrowReceipt(txHash: string): Promise<TransactionReceipt & { currency: Currency }> {
   if (!isTxHash(txHash)) throw new HttpError(400, "Invalid transaction hash.");
   const until = Date.now() + 15_000;
   let receipt: TransactionReceipt | null = null;
@@ -164,15 +168,17 @@ export async function escrowReceipt(txHash: string): Promise<TransactionReceipt>
   }
   if (!receipt) throw new HttpError(404, "We couldn't find that transaction yet. Please try again in a moment.");
   if (receipt.status !== "success") throw new HttpError(422, "That transaction failed on-chain.");
-  if (receipt.to?.toLowerCase() !== ESCROW) throw new HttpError(422, "That transaction wasn't sent to the Accord escrow.");
-  return receipt;
+  const currency = currencyOfEscrow(receipt.to ?? "");
+  if (!currency) throw new HttpError(422, "That transaction wasn't sent to an Accord escrow.");
+  return { ...receipt, currency };
 }
 
 /** Escrow events in a receipt (logs emitted by any other contract are ignored). */
-export function escrowEvents(receipt: TransactionReceipt) {
+export function escrowEvents(receipt: TransactionReceipt & { currency: Currency }) {
+  const escrow = CURRENCY[receipt.currency].escrow.toLowerCase();
   return parseEventLogs({
     abi: ACCORD_ESCROW_ABI,
-    logs: receipt.logs.filter((l) => l.address.toLowerCase() === ESCROW),
+    logs: receipt.logs.filter((l) => l.address.toLowerCase() === escrow),
   });
 }
 

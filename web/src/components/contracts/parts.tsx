@@ -41,7 +41,7 @@ export const MilestonePill = ({ status }: { status: MilestoneStatus }) => (
 );
 
 /** Paid · In escrow · Refunded, as a bar that animates when money moves. */
-export function MoneyBar({ c }: { c: Pick<ContractSummary, "money" | "moneyDisplay"> }) {
+export function MoneyBar({ c }: { c: Pick<ContractSummary, "money" | "moneyDisplay" | "symbol"> }) {
   const reduce = useReducedMotion();
   const total = Number(c.money.total) || 1;
   const pct = (v: string) => `${(Number(v) / total) * 100}%`;
@@ -66,7 +66,7 @@ export function MoneyBar({ c }: { c: Pick<ContractSummary, "money" | "moneyDispl
         {c.money.refunded !== "0" && (
           <span><i style={{ background: "var(--ctrl-grey4)" }} /> Refunded <b>{withCommas(c.moneyDisplay.refunded)}</b></span>
         )}
-        <span>of <b>{withCommas(c.moneyDisplay.total)} tUSD8</b></span>
+        <span>of <b>{withCommas(c.moneyDisplay.total)} {c.symbol}</b></span>
       </div>
     </div>
   );

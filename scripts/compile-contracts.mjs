@@ -13,6 +13,7 @@ const ENTRY_FILES = [
   "ITUSD8.sol",
   "AccordPayeeRegistry.sol",
   "AccordEscrow.sol",
+  "AccordSandboxUSD.sol",
 ];
 
 // Local-only test double (gitignored). Compiled when present so the local test suite keeps working.
@@ -132,6 +133,12 @@ function compileContracts() {
     "",
     `export const ITUSD8_ABI = ${JSON.stringify(
       artifacts.ITUSD8.abi,
+      null,
+      2
+    )} as const;`,
+    "",
+    `export const SANDBOX_USD_ABI = ${JSON.stringify(
+      artifacts.AccordSandboxUSD.abi,
       null,
       2
     )} as const;`,

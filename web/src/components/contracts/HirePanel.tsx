@@ -1,17 +1,19 @@
 "use client";
 
 // Hire slide-over: confirm the verified name, adjust milestone amounts, see the money rules, then
-// approve tUSD8 (only if needed) and hire. The full price moves into escrow in the hire transaction.
+// approve the job's token (only if needed) and hire. The full price moves into escrow in the hire transaction.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { useBalance, useReadContract } from "wagmi";
+import { useBalance } from "wagmi";
 import { useAuth } from "@/components/AuthProvider";
 import { Money, api, withCommas } from "@/components/jobs/parts";
 import { FAUCET_URL, publicClient } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI, ITUSD8_ABI } from "@/lib/contracts/abis";
-import { ACCORD_ESCROW_ADDRESS, AEVUM_CHAIN_ID, TUSD8_ADDRESS } from "@/lib/contracts/config";
+import { AEVUM_CHAIN_ID } from "@/lib/contracts/config";
+import { CURRENCY } from "@/lib/currency";
 import { formatTUSD8, parseTUSD8 } from "@/lib/decimals";
 import type { HirePlan, Job, ReceivedProposal } from "@/lib/types";
+import { MAX_SANDBOX_MINT, useSandboxMint, useTokenBalance } from "./TestMoney";
 import { TxStages, recordHire, savePendingHire, useWalletTx } from "./tx";
 
 const toRaw = (v: string): bigint | null => {
@@ -51,20 +53,17 @@ export function HirePanel({
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const owner = address as `0x${string}` | undefined;
+  const cur = CURRENCY[job.currency];
+  const sandbox = job.currency === "sandbox";
+  const minter = useSandboxMint();
   const gas = useBalance({ address: owner, chainId: AEVUM_CHAIN_ID, query: { enabled: open && !!owner } });
-  const usd = useReadContract({
-    address: TUSD8_ADDRESS,
-    abi: ITUSD8_ABI,
-    functionName: "balanceOf",
-    args: owner ? [owner] : undefined,
-    chainId: AEVUM_CHAIN_ID,
-    query: { enabled: open && !!owner },
-  });
+  const usd = useTokenBalance(cur.token, open);
 
   // Fresh numbers and a preview (verified name, due dates, windows) every time the panel opens.
   useEffect(() => {
     if (!open) return;
     tx.reset();
+    minter.reset();
     setAmounts(job.milestones.map((m) => m.display));
     setPreview(null);
     setPreviewError(null);
@@ -105,16 +104,18 @@ export function HirePanel({
         method: "POST",
         body: JSON.stringify({ proposalId: proposal.id, amounts: amounts.map((a) => a.trim()) }),
       });
-      const escrow = { address: ACCORD_ESCROW_ADDRESS, abi: ACCORD_ESCROW_ABI };
+      // Always the escrow for the currency the server planned (the job's), never a client-side guess.
+      const { token, escrow: escrowAddress } = CURRENCY[plan.currency];
+      const escrow = { address: escrowAddress, abi: ACCORD_ESCROW_ABI };
       const totalRaw = BigInt(plan.total);
       const allowance = await publicClient.readContract({
-        address: TUSD8_ADDRESS,
+        address: token,
         abi: ITUSD8_ABI,
         functionName: "allowance",
-        args: [owner!, ACCORD_ESCROW_ADDRESS],
+        args: [owner!, escrowAddress],
       });
       if (allowance < totalRaw) {
-        await tx.send({ address: TUSD8_ADDRESS, abi: ITUSD8_ABI, functionName: "approve", args: [ACCORD_ESCROW_ADDRESS, totalRaw] });
+        await tx.send({ address: token, abi: ITUSD8_ABI, functionName: "approve", args: [escrowAddress, totalRaw] });
       }
       const t = plan.terms;
       const hash = await tx.send({
@@ -179,7 +180,7 @@ export function HirePanel({
                 <h3 className="jb-label" style={{ margin: 0 }}>Milestones</h3>
                 {price !== budget && (
                   <button type="button" className="db-link-btn" disabled={tx.busy} onClick={matchPrice}>
-                    Match their price ({withCommas(proposal.priceDisplay)} tUSD8)
+                    Match their price ({withCommas(proposal.priceDisplay)} {cur.symbol})
                   </button>
                 )}
               </div>
@@ -205,14 +206,14 @@ export function HirePanel({
                         disabled={tx.busy}
                         onChange={(e) => setAmounts((a) => a.map((v, j) => (j === i ? e.target.value : v)))}
                       />
-                      <span>tUSD8</span>
+                      <span>{cur.symbol}</span>
                     </span>
                   </li>
                 ))}
               </ol>
               <div className="jb-total">
                 <span>Paid into escrow now</span>
-                <Money display={formatTUSD8(total)} />
+                <Money display={formatTUSD8(total)} currency={job.currency} />
               </div>
 
               <div className="ct-rules">
@@ -228,12 +229,33 @@ export function HirePanel({
                 </ul>
               </div>
 
-              {(short || noGas) && (
-                <p className="jb-error" role="alert">
-                  {short && <>Your wallet has {withCommas(formatTUSD8(balance!))} tUSD8, which isn&apos;t enough. </>}
-                  {noGas && <>Your wallet has no tQDAY for network fees. </>}
-                  <a href={FAUCET_URL} target="_blank" rel="noopener noreferrer">Get free test tokens ↗</a>
-                </p>
+              {sandbox && short && !noGas ? (
+                <div className="ct-mint-hint">
+                  <span>
+                    Your wallet has {withCommas(formatTUSD8(balance!))} sandbox dollars. Add{" "}
+                    <strong>{withCommas(formatTUSD8(total - balance!))}</strong> more to hire.
+                  </span>
+                  <button
+                    type="button"
+                    className="db-btn db-btn-dark db-btn-sm"
+                    disabled={minter.busy || tx.busy || total - balance! > MAX_SANDBOX_MINT}
+                    onClick={async () => {
+                      if (await minter.mint(total - balance!)) void usd.refetch();
+                    }}
+                  >
+                    {minter.busy ? "Funding…" : "Fund wallet"}
+                  </button>
+                  <TxStages stage={minter.stage} txHash={minter.txHash} />
+                  {minter.error && <p className="jb-error" role="alert">{minter.error}</p>}
+                </div>
+              ) : (
+                (short || noGas) && (
+                  <p className="jb-error" role="alert">
+                    {short && <>Your wallet has {withCommas(formatTUSD8(balance!))} {cur.symbol}, which isn&apos;t enough. </>}
+                    {noGas && <>Your wallet has no tQDAY for network fees. </>}
+                    <a href={FAUCET_URL} target="_blank" rel="noopener noreferrer">Get free test tokens ↗</a>
+                  </p>
+                )
               )}
 
               <TxStages stage={tx.stage} txHash={tx.txHash} />
@@ -248,7 +270,7 @@ export function HirePanel({
                 disabled={tx.busy || !valid || !!previewError || short || tx.stage === "done"}
                 onClick={() => void hire()}
               >
-                {tx.busy ? "Hiring…" : `Hire & pay ${withCommas(formatTUSD8(total))} tUSD8 into escrow`}
+                {tx.busy ? "Hiring…" : `Hire & pay ${withCommas(formatTUSD8(total))} ${cur.symbol} into escrow`}
               </button>
             </div>
           </motion.div>

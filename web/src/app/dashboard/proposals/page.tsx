@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/dashboard/icons";
 import { timeAgo } from "@/components/dashboard/NotificationsProvider";
 import { JobStatusPill, Money, api } from "@/components/jobs/parts";
+import { symbolOf } from "@/lib/currency";
 import type { ContractSummary, MyProposal, ProposalStatus } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 
@@ -90,9 +91,9 @@ export default function MyProposals() {
                     <Link href={hrefFor(p)} className="db-table-title" style={{ color: "var(--ctrl-black)", fontWeight: 700 }}>
                       {p.job.title}
                     </Link>
-                    <span className="jb-muted" style={{ display: "block", fontSize: "0.82rem", marginTop: 2 }}>{p.job.clientName} · budget {p.job.budgetDisplay} tUSD8</span>
+                    <span className="jb-muted" style={{ display: "block", fontSize: "0.82rem", marginTop: 2 }}>{p.job.clientName} · budget {p.job.budgetDisplay} {symbolOf(p.job.currency)}</span>
                   </td>
-                  <td><Money display={p.priceDisplay} /></td>
+                  <td><Money display={p.priceDisplay} currency={p.job.currency} /></td>
                   <td className="db-table-muted">{p.deliveryDays} days</td>
                   <td className="db-table-muted">{timeAgo(p.createdAt)}</td>
                   <td><JobStatusPill status={p.job.status} /></td>

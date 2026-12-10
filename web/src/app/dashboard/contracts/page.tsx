@@ -7,7 +7,7 @@ import { Icon } from "@/components/dashboard/icons";
 import { timeAgo } from "@/components/dashboard/NotificationsProvider";
 import { ContractPill, MoneyBar } from "@/components/contracts/parts";
 import { recoverPendingHires } from "@/components/contracts/tx";
-import { api } from "@/components/jobs/parts";
+import { api, SandboxTag } from "@/components/jobs/parts";
 import type { ContractSummary } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 import "@/components/contracts/contracts.css";
@@ -51,6 +51,7 @@ export default function Contracts() {
                   <ContractPill c={c} />
                 </div>
                 <div className="jb-meta">
+                  <SandboxTag currency={c.currency} />
                   <span>{c.role === "client" ? "Freelancer" : "Client"}: <strong style={{ color: "var(--ctrl-black)" }}>{other.name}</strong></span>
                   <span>You&apos;re the {c.role}</span>
                   <span>Hired {timeAgo(c.hiredAt)}</span>

@@ -85,3 +85,17 @@
   .ct-stage.is-now i { animation: none; }
   .ct-ms-chev { transition: none; }
 }
+
+/* Test wallet card (Home) */
+.ct-wallet { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+.ct-wallet > div { display: flex; flex-direction: column; gap: 2px; min-width: 140px; padding: 10px 14px; background: var(--ctrl-white); border: 2px solid var(--ctrl-black); border-radius: 14px; }
+.ct-wallet > div span { font-size: 0.78rem; font-weight: 700; color: var(--ctrl-grey2); }
+.ct-wallet > div strong { font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; }
+.ct-wallet > div.is-empty { background: #ffe9e6; }
+.ct-wallet > div.is-sandbox { background: #fff4d6; }
+.ct-wallet > .db-link-btn { align-self: center; }
+.ct-fund { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 2px dashed var(--ctrl-grey6, #ddd); }
+.ct-fund p { margin: 0; font-size: 0.86rem; line-height: 1.45; }
+.ct-fund-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ct-fund-row .jb-suffix { max-width: 220px; }
+.ct-mint-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: #fff4d6; border: 2px solid var(--ctrl-black); border-radius: 14px; font-size: 0.88rem; }

@@ -73,11 +73,11 @@ export default function FindWork() {
           </label>
           <label className="jb-field">
             <span className="jb-label">Min budget</span>
-            <input className="jb-input" inputMode="decimal" value={form.minBudget} onChange={set("minBudget")} placeholder="tUSD8" />
+            <input className="jb-input" inputMode="decimal" value={form.minBudget} onChange={set("minBudget")} placeholder="Any" />
           </label>
           <label className="jb-field">
             <span className="jb-label">Max budget</span>
-            <input className="jb-input" inputMode="decimal" value={form.maxBudget} onChange={set("maxBudget")} placeholder="tUSD8" />
+            <input className="jb-input" inputMode="decimal" value={form.maxBudget} onChange={set("maxBudget")} placeholder="Any" />
           </label>
           <button type="submit" className="db-btn db-btn-primary">
             <Icon name="search" size={16} /> Search

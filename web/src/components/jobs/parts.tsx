@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/dashboard/icons";
 import { initials } from "@/components/dashboard/nav";
 import { timeAgo } from "@/components/dashboard/NotificationsProvider";
+import { type Currency, symbolOf } from "@/lib/currency";
 import { formatTUSD8 } from "@/lib/decimals";
 import type { ClientCard as Client, Job, JobStatus, Proposal, ProposalStatus, TrackRecord } from "@/lib/types";
 
@@ -28,15 +29,19 @@ export const withCommas = (display: string) => {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? "." + frac : "");
 };
 
-export function Money({ display, raw }: { display?: string; raw?: string }) {
+export function Money({ display, raw, currency }: { display?: string; raw?: string; currency?: Currency }) {
   const text = display ?? (raw ? formatTUSD8(BigInt(raw)) : "0");
   return (
-    <span className="jb-money">
+    <span className={`jb-money${currency === "sandbox" ? " is-sandbox" : ""}`}>
       {withCommas(text)}
-      <small>tUSD8</small>
+      <small>{symbolOf(currency)}</small>
     </span>
   );
 }
+
+/** Small tag that marks a job or contract paid in sandbox dollars (play money, not tUSD8). */
+export const SandboxTag = ({ currency }: { currency?: Currency }) =>
+  currency === "sandbox" ? <span className="jb-sandbox-tag" title="Paid in Accord sandbox dollars (test money you can mint freely)">Sandbox $</span> : null;
 
 const JOB_STATUS: Record<JobStatus, string> = { open: "Open", hired: "Hired", closed: "Closed" };
 const PROPOSAL_STATUS: Record<ProposalStatus, string> = {
@@ -118,7 +123,7 @@ export function MilestoneList({ job }: { job: Job }) {
               <p>Done when: {m.criteria}</p>
             </div>
             <div className="jb-milestone-right">
-              <Money display={m.display} />
+              <Money display={m.display} currency={job.currency} />
               <span>Due {m.dueInDays === 1 ? "1 day" : `${m.dueInDays} days`} after start</span>
             </div>
           </li>
@@ -126,7 +131,7 @@ export function MilestoneList({ job }: { job: Job }) {
       </ol>
       <div className="jb-total">
         <span>Total ({plural(job.milestones.length, "milestone")})</span>
-        <Money display={job.budgetDisplay} />
+        <Money display={job.budgetDisplay} currency={job.currency} />
       </div>
     </>
   );
@@ -138,9 +143,10 @@ export function JobCard({ job, href, extra }: { job: Job; href: string; extra?: 
     <Link href={href} className="jb-card">
       <div className="jb-card-top">
         <h3 className="jb-card-title">{job.title}</h3>
-        <Money display={job.budgetDisplay} />
+        <Money display={job.budgetDisplay} currency={job.currency} />
       </div>
       <div className="jb-meta">
+        <SandboxTag currency={job.currency} />
         <span>{job.category}</span>
         <span>{plural(job.milestones.length, "milestone")}</span>
         <span>Posted {timeAgo(job.createdAt)}</span>
@@ -249,7 +255,7 @@ export function ProposalPanel({
             </div>
             <div className="jb-panel-body">
               <p className="jb-note">
-                The client&apos;s budget is <strong>{withCommas(job.budgetDisplay)} tUSD8</strong> across{" "}
+                The client&apos;s budget is <strong>{withCommas(job.budgetDisplay)} {symbolOf(job.currency)}</strong> across{" "}
                 {plural(job.milestones.length, "milestone")}. If you&apos;re hired, the full price is held in escrow
                 before you start, and each approved milestone pays you instantly.
               </p>
@@ -258,7 +264,7 @@ export function ProposalPanel({
                   <span className="jb-label">Your price</span>
                   <span className="jb-suffix">
                     <input className="jb-input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
-                    <span>tUSD8</span>
+                    <span>{symbolOf(job.currency)}</span>
                   </span>
                 </label>
                 <label className="jb-field">

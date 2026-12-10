@@ -33,6 +33,11 @@
 .jb-chip { padding: 4px 10px; font-size: 0.8rem; font-weight: 700; background: var(--ctrl-grey7); border-radius: 999px; }
 .jb-money { font-family: var(--font-display); font-weight: 800; white-space: nowrap; }
 .jb-money small { margin-left: 4px; font-size: 0.75em; font-weight: 700; color: var(--ctrl-grey2); }
+.jb-money.is-sandbox small { color: #8a5a00; }
+.jb-sandbox-tag {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
+  background: #fff4d6; color: #8a5a00; border: 1px solid #f3d27a; font-size: 0.74rem; font-weight: 700;
+}
 .jb-desc { margin: 0; white-space: pre-wrap; line-height: 1.6; overflow-wrap: anywhere; }
 .jb-error { margin: 0; padding: 10px 14px; font-weight: 600; color: #8a1a12; background: #ffe7e4; border: 2px solid var(--ctrl-red); border-radius: 12px; }
 .jb-note { margin: 0; padding: 12px 14px; font-size: 0.9rem; line-height: 1.5; background: var(--ctrl-light-green); border: 2px solid var(--ctrl-black); border-radius: 14px; }
@@ -170,6 +175,9 @@ a.jb-card:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--
 }
 .jb-cat:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ctrl-black); }
 .jb-cat.is-selected { background: var(--ctrl-green); box-shadow: 3px 3px 0 var(--ctrl-black); }
+.jb-currency { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.jb-currency-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; }
+.jb-currency-opt small { font-weight: 500; font-size: 0.8rem; line-height: 1.35; }
 .jb-chip-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font: inherit; font-size: 0.85rem; font-weight: 700; background: var(--ctrl-grey7); border: 1.5px solid transparent; border-radius: 999px; cursor: pointer; }
 .jb-chip-btn.is-on { background: var(--ctrl-lemonade); border-color: var(--ctrl-black); }
 .jb-ms-row {

@@ -18,7 +18,7 @@ import {
   ProposalStatusPill,
   api,
 } from "@/components/jobs/parts";
-import type { ContractSummary, Job, JobDetails, ProposalStatus, ReceivedProposal } from "@/lib/types";
+import type { ContractSummary, Currency, Job, JobDetails, ProposalStatus, ReceivedProposal } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 import "@/components/contracts/contracts.css";
 
@@ -106,7 +106,7 @@ export default function MyJob() {
               <JobStatusPill status={job.status} />
               <span>{job.category}</span>
               <span>Posted {timeAgo(job.createdAt)}</span>
-              <Money display={job.budgetDisplay} />
+              <Money display={job.budgetDisplay} currency={job.currency} />
             </div>
           </div>
           <div className="jb-actions">
@@ -177,7 +177,7 @@ export default function MyJob() {
       ) : (
         <div className="jb-list">
           {shown.map((p) => (
-            <ProposalCard key={p.id} p={p} canHire={job.status === "open"} onHire={() => setHiring(p)} onDecline={() => decline(p.id)} />
+            <ProposalCard key={p.id} p={p} currency={job.currency} canHire={job.status === "open"} onHire={() => setHiring(p)} onDecline={() => decline(p.id)} />
           ))}
         </div>
       )}
@@ -197,11 +197,13 @@ export default function MyJob() {
 
 function ProposalCard({
   p,
+  currency,
   canHire,
   onHire,
   onDecline,
 }: {
   p: ReceivedProposal;
+  currency: Currency;
   canHire: boolean;
   onHire: () => void;
   onDecline: () => Promise<void>;
@@ -222,7 +224,7 @@ function ProposalCard({
           </div>
         </div>
         <div className="jb-proposal-terms">
-          <div><span>Price</span><Money display={p.priceDisplay} /></div>
+          <div><span>Price</span><Money display={p.priceDisplay} currency={currency} /></div>
           <div><span>Delivery</span><strong>{p.deliveryDays} days</strong></div>
         </div>
       </div>

@@ -17,6 +17,12 @@ export const ACCORD_ESCROW_ADDRESS = (process.env
   .NEXT_PUBLIC_ACCORD_ESCROW_ADDRESS ||
   "0x0000000000000000000000000000000000000000") as `0x${string}`;
 
+/** Sandbox dollars: a mintable test token with its own escrow, for trying Accord with big numbers. */
+export const SANDBOX_TOKEN_ADDRESS = (process.env.NEXT_PUBLIC_SANDBOX_TOKEN_ADDRESS ||
+  "0x0000000000000000000000000000000000000000") as `0x${string}`;
+export const SANDBOX_ESCROW_ADDRESS = (process.env.NEXT_PUBLIC_SANDBOX_ESCROW_ADDRESS ||
+  "0x0000000000000000000000000000000000000000") as `0x${string}`;
+
 export const DEPLOY_BLOCK = BigInt(process.env.NEXT_PUBLIC_DEPLOY_BLOCK || "0");
 
 export const qdayAevumTestnet = defineChain({

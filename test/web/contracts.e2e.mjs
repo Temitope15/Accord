@@ -9,12 +9,15 @@ import { neon } from "@neondatabase/serverless";
 import { createPublicClient, createWalletClient, defineChain, erc20Abi, http } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { ACCORD_ESCROW_ABI } from "../../web/src/lib/contracts/abis.ts";
+import { ACCORD_ESCROW_ABI, SANDBOX_USD_ABI } from "../../web/src/lib/contracts/abis.ts";
 
 const BASE = process.env.BASE_URL || "http://localhost:3100";
 const RPC = process.env.AEVUM_RPC_URL || "https://rpc-test.qday.info";
 const ESCROW = process.env.ACCORD_ESCROW_ADDRESS;
 const TUSD8 = process.env.NEXT_PUBLIC_TUSD8_ADDRESS || "0x456569838f1d43009A91ebA4263147Afd7233483";
+const SB_TOKEN = process.env.NEXT_PUBLIC_SANDBOX_TOKEN_ADDRESS;
+const SB_ESCROW = process.env.NEXT_PUBLIC_SANDBOX_ESCROW_ADDRESS;
+const SB_OFFSET = 1_000_000_000;
 const live = Boolean(process.env.DEPLOYER_PRIVATE_KEY && process.env.SMOKE_FREELANCER_PRIVATE_KEY && ESCROW);
 
 const sql = neon(process.env.DATABASE_URL);
@@ -254,5 +257,84 @@ describe("Hire & contract room (live on Aevum)", { skip: !live && "needs DEPLOYE
     assert.equal((await sync("not-a-hash")).status, 400);
     const events = await sql`SELECT count(*)::int AS n FROM contract_events WHERE contract_id = ${s.id}`;
     assert.equal(events[0].n, 6);
+  });
+
+  it("C7 sandbox dollars: mint 1,000,000, hire through the sandbox escrow, get paid in sbUSD", { skip: !SB_ESCROW && "needs NEXT_PUBLIC_SANDBOX_*" }, async () => {
+    const sbBalance = (who) => pub.readContract({ address: SB_TOKEN, abi: erc20Abi, functionName: "balanceOf", args: [who] });
+    const M = 1_000_000n; // 6 decimals
+
+    // Anyone can fund their wallet; the token refuses more than 10M at once.
+    const start = await sbBalance(client.address);
+    await send(client, SB_TOKEN, SANDBOX_USD_ABI, "mint", [client.address, 1_000_000n * M]);
+    assert.equal((await sbBalance(client.address)) - start, 1_000_000n * M);
+    await assert.rejects(pub.simulateContract({ account: client, address: SB_TOKEN, abi: SANDBOX_USD_ABI, functionName: "mint", args: [client.address, 10_000_001n * M] }));
+
+    const job = await call("/api/jobs", {
+      method: "POST",
+      cookie: c.client,
+      body: {
+        title: `Sandbox test ${TAG}`,
+        description: "A big-budget job paid in sandbox dollars.",
+        category: "Freelance Dev",
+        currency: "sandbox",
+        milestones: [
+          { title: "Build", criteria: "App built", amount: "400000", dueInDays: 5 },
+          { title: "Launch", criteria: "App launched", amount: "600000", dueInDays: 10 },
+        ],
+      },
+    });
+    assert.equal(job.status, 201, JSON.stringify(job.body));
+    const posted = (await call(`/api/jobs/${job.body.id}`)).body.job;
+    assert.equal(posted.currency, "sandbox");
+    assert.equal(posted.budgetDisplay, "1000000.00");
+    assert.equal((await call("/api/jobs", { method: "POST", cookie: c.client, body: { ...job.body, currency: "doge" } })).status, 400);
+
+    const letter = { price: "1000000", deliveryDays: 10, coverLetter: "Happy to build and launch it for the full budget." };
+    const proposal = (await call(`/api/jobs/${job.body.id}/proposal`, { method: "PUT", cookie: c.freelancer, body: letter })).body.proposal.id;
+    const plan = (await call("/api/contracts/prepare", { method: "POST", cookie: c.client, body: { proposalId: proposal } })).body;
+    assert.equal(plan.currency, "sandbox");
+    assert.equal(plan.terms.currency, "sandbox");
+
+    await send(client, SB_TOKEN, erc20Abi, "approve", [SB_ESCROW, BigInt(plan.total)]);
+    const sb = (account, fn, args) => send(account, SB_ESCROW, ACCORD_ESCROW_ABI, fn, args);
+    const hireTx = await sb(client, "hire", [
+      plan.terms.freelancer, plan.nameHash, plan.jobIdHash, plan.termsHash,
+      plan.terms.milestones.map((m) => BigInt(m.amount)),
+      plan.terms.milestones.map((m) => BigInt(m.dueDate)),
+      plan.terms.windows,
+    ]);
+    // The same terms claimed as tUSD8 don't match what was signed.
+    assert.equal((await call("/api/contracts", { method: "POST", cookie: c.client, body: { txHash: hireTx, terms: { ...plan.terms, currency: "tusd8" } } })).status, 422);
+    const rec = await call("/api/contracts", { method: "POST", cookie: c.client, body: { txHash: hireTx, terms: plan.terms } });
+    assert.equal(rec.status, 201, JSON.stringify(rec.body));
+    const key = rec.body.id;
+    assert.ok(key > SB_OFFSET, "sandbox contracts get their own id range");
+    const chainId = BigInt(key - SB_OFFSET);
+
+    const sync = async (cookie, txHash, id = key) => call(`/api/contracts/${id}/sync`, { method: "POST", cookie, body: { txHash } });
+    const accept = await sb(freelancer, "acceptContract", [chainId]);
+    assert.equal((await sync(c.freelancer, accept)).body.recorded, 1);
+    // A sandbox tx can't be filed against the tUSD8 contract with a different id, and vice versa.
+    assert.equal((await sync(c.freelancer, accept, s.id)).status, 422);
+
+    const h = (await call(`/api/contracts/${key}/notes`, { method: "POST", cookie: c.freelancer, body: { kind: "submission", milestone: 0, links: ["https://example.com/app"], description: "Built." } })).body.hash;
+    await sync(c.freelancer, await sb(freelancer, "submitWork", [chainId, 0, h]));
+    const before = await sbBalance(freelancer.address);
+    await sync(c.client, await sb(client, "approve", [chainId, 0]));
+    assert.equal((await sbBalance(freelancer.address)) - before, 400_000n * M);
+
+    const room = (await call(`/api/contracts/${key}`, { cookie: c.freelancer })).body;
+    assert.equal(room.currency, "sandbox");
+    assert.equal(room.symbol, "sbUSD");
+    assert.equal(room.moneyDisplay.paid, "400000.00");
+    assert.equal(room.moneyDisplay.held, "600000.00");
+    assert.match(room.activity.at(-1).text, /400000\.00 sbUSD/);
+    const paid = await sql`SELECT title FROM notifications WHERE recipient = ${addr(freelancer)} AND kind = 'milestone_paid' AND link = ${`/dashboard/contracts/${key}`}`;
+    assert.match(paid[0].title, /You were paid 400000\.00 sbUSD/);
+
+    // The tUSD8 contract is untouched and both show in the list with their own currency.
+    const list = (await call("/api/my/contracts", { cookie: c.client })).body.items;
+    assert.deepEqual(list.map((x) => x.currency).sort(), ["sandbox", "tusd8"]);
+    assert.equal(list.find((x) => x.currency === "tusd8").moneyDisplay.paid, "0.01");
   });
 });

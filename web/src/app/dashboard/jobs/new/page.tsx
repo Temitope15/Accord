@@ -10,14 +10,15 @@ import { useAuth } from "@/components/AuthProvider";
 import { Icon } from "@/components/dashboard/icons";
 import { Money, api, withCommas } from "@/components/jobs/parts";
 import { CATEGORIES } from "@/lib/categories";
+import { type Currency, isSandboxEnabled, symbolOf } from "@/lib/currency";
 import { formatTUSD8, parseTUSD8 } from "@/lib/decimals";
 import "@/components/jobs/jobs.css";
 
 type Row = { title: string; criteria: string; amount: string; dueInDays: string };
-type Draft = { title: string; category: string; skills: string[]; description: string; milestones: Row[] };
+type Draft = { title: string; category: string; skills: string[]; description: string; milestones: Row[]; currency: Currency };
 
 const EMPTY_ROW: Row = { title: "", criteria: "", amount: "", dueInDays: "7" };
-const EMPTY: Draft = { title: "", category: "", skills: [], description: "", milestones: [{ ...EMPTY_ROW }] };
+const EMPTY: Draft = { title: "", category: "", skills: [], description: "", milestones: [{ ...EMPTY_ROW }], currency: "tusd8" };
 const DRAFT_KEY = "accord.job.draft";
 const STEPS = ["title", "category", "description", "milestones", "review"] as const;
 type Step = (typeof STEPS)[number];
@@ -107,6 +108,7 @@ export default function PostJob() {
           skills: draft.skills,
           description: draft.description,
           milestones: draft.milestones.map((r) => ({ ...r, amount: r.amount.trim(), dueInDays: r.dueInDays.trim() })),
+          currency: draft.currency,
         }),
       });
       localStorage.removeItem(DRAFT_KEY);
@@ -233,6 +235,28 @@ export default function PostJob() {
                 <p className="jb-help">
                   Each milestone is paid as soon as you approve it. Say what &quot;done&quot; means so there&apos;s no doubt later.
                 </p>
+                {isSandboxEnabled() && (
+                  <div className="jb-currency" role="radiogroup" aria-label="Pay in">
+                    {(
+                      [
+                        ["tusd8", "tUSD8", "QDay's test stablecoin. Get it free from the QDay faucet."],
+                        ["sandbox", "Sandbox dollars", "Play money for trying real-size budgets. Mint any amount from your Home page."],
+                      ] as const
+                    ).map(([c, name, help]) => (
+                      <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={draft.currency === c}
+                        className={`jb-cat jb-currency-opt${draft.currency === c ? " is-selected" : ""}`}
+                        onClick={() => update({ currency: c })}
+                      >
+                        <strong>{name}</strong>
+                        <small>{help}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <AnimatePresence initial={false}>
                   {draft.milestones.map((r, k) => (
                     <motion.div
@@ -245,7 +269,7 @@ export default function PostJob() {
                       <input className="jb-input" aria-label={`Milestone ${k + 1} title`} placeholder={`Milestone ${k + 1}`} maxLength={80} value={r.title} onChange={(e) => setRow(k, { title: e.target.value })} />
                       <span className="jb-suffix">
                         <input className="jb-input" aria-label={`Milestone ${k + 1} amount`} inputMode="decimal" placeholder="Amount" value={r.amount} onChange={(e) => setRow(k, { amount: e.target.value })} />
-                        <span>tUSD8</span>
+                        <span>{symbolOf(draft.currency)}</span>
                       </span>
                       <span className="jb-suffix">
                         <input className="jb-input" aria-label={`Milestone ${k + 1} due in days`} inputMode="numeric" value={r.dueInDays} onChange={(e) => setRow(k, { dueInDays: e.target.value })} />
@@ -275,7 +299,7 @@ export default function PostJob() {
                   </button>
                   <span className="jb-total" style={{ gap: 16 }}>
                     <span>Total</span>
-                    <Money display={formatTUSD8(total)} />
+                    <Money display={formatTUSD8(total)} currency={draft.currency} />
                   </span>
                 </div>
                 <p className="jb-help" style={{ fontSize: "0.85rem" }}>
@@ -296,17 +320,20 @@ export default function PostJob() {
                   <ReviewRow label="Description" onEdit={() => { setDir(-1); setI(2); }}>
                     <span className="jb-card-desc">{draft.description}</span>
                   </ReviewRow>
+                  <ReviewRow label="Pay in" onEdit={() => { setDir(-1); setI(3); }}>
+                    {draft.currency === "sandbox" ? "Sandbox dollars (sbUSD)" : "tUSD8"}
+                  </ReviewRow>
                   <ReviewRow label="Milestones" onEdit={() => { setDir(-1); setI(3); }}>
                     {draft.milestones.map((r, k) => (
                       <div key={k}>
-                        {k + 1}. {r.title}: <strong>{withCommas(formatTUSD8(rawAmount(r.amount) ?? 0n))} tUSD8</strong>, due in {r.dueInDays} days
+                        {k + 1}. {r.title}: <strong>{withCommas(formatTUSD8(rawAmount(r.amount) ?? 0n))} {symbolOf(draft.currency)}</strong>, due in {r.dueInDays} days
                       </div>
                     ))}
                   </ReviewRow>
                 </div>
                 <div className="jb-total">
                   <span>Total budget</span>
-                  <Money display={formatTUSD8(total)} />
+                  <Money display={formatTUSD8(total)} currency={draft.currency} />
                 </div>
                 <p className="jb-note">
                   Posting is free and nothing is paid yet. When you hire someone, the total is held safely in escrow and each

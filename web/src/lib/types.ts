@@ -1,4 +1,6 @@
 // Shapes shared by the API and the UI. Addresses are lowercase.
+import type { Currency } from "@/lib/currency";
+export type { Currency };
 
 export type Role = "client" | "freelancer";
 
@@ -125,6 +127,7 @@ export interface Job {
   milestones: JobMilestone[];
   budget: string;
   budgetDisplay: string;
+  currency: Currency;
   status: JobStatus;
   createdAt: string;
   /** "Less than 5", "5 to 10"… Withdrawn proposals don't count. */
@@ -175,7 +178,7 @@ export interface MyJob extends Job {
 
 /** Freelancer's list: their proposals with the job they're for. */
 export interface MyProposal extends Proposal {
-  job: { id: string; title: string; status: JobStatus; budgetDisplay: string; clientName: string };
+  job: { id: string; title: string; status: JobStatus; budgetDisplay: string; clientName: string; currency: Currency };
 }
 
 // ---- Contracts (escrow) ----
@@ -211,6 +214,8 @@ export interface HireTerms {
   milestones: { title: string; criteria: string; amount: string; dueDate: number }[];
   windows: EscrowWindows;
   createdAt: number;
+  /** Missing on hires made before sandbox dollars existed: those are tUSD8. */
+  currency?: Currency;
 }
 
 /** Everything the browser needs to send the hire transaction. */
@@ -221,6 +226,7 @@ export interface HirePlan {
   nameHash: `0x${string}`;
   total: string;
   totalDisplay: string;
+  currency: Currency;
 }
 
 export interface Party {
@@ -269,6 +275,8 @@ export interface ContractMoney {
 
 export interface ContractSummary {
   id: number;
+  currency: Currency;
+  symbol: string;
   jobId: string;
   title: string;
   role: "client" | "freelancer";

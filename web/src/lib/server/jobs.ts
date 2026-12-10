@@ -2,6 +2,7 @@
 // job's client. "Job is open" and "you own it" are part of each write's SQL, so they can't race.
 import { z } from "zod";
 import { CATEGORIES } from "@/lib/categories";
+import { CURRENCIES, type Currency, isSandboxEnabled } from "@/lib/currency";
 import { USD8_SCALE, formatTUSD8, parseTUSD8 } from "@/lib/decimals";
 import { CursorSchema, splitCursor } from "@/lib/server/cursor";
 import { sql } from "@/lib/server/db";
@@ -34,7 +35,7 @@ const amount = (max: bigint, label: string) =>
     .refine((v) => /^\d{1,12}(\.\d{1,6})?$/.test(v), `${label} must be a number with up to 6 decimals.`)
     .transform((v) => parseTUSD8(v))
     .refine((v) => v > 0n, `${label} must be more than 0.`)
-    .refine((v) => v <= max, `${label} can be at most ${formatTUSD8(max, 0)} tUSD8.`);
+    .refine((v) => v <= max, `${label} can be at most ${formatTUSD8(max, 0)}.`);
 
 /** A positive tUSD8 amount up to 1,000,000 (one milestone), as raw units. */
 export const amountSchema = (label: string) => amount(MAX_MILESTONE, label);
@@ -55,6 +56,7 @@ export const JobSchema = z.object({
   category: z.enum(CATEGORIES, { error: "Pick a category." }),
   skills: z.array(z.string().trim().min(1).max(30, "Skills can be at most 30 characters.")).max(15, "Pick at most 15 skills.").default([]),
   milestones: z.array(MilestoneSchema).min(1, "Add at least one milestone.").max(10, "A job can have at most 10 milestones."),
+  currency: z.enum(CURRENCIES, { error: "Pick a currency." }).default("tusd8"),
 });
 
 export const ProposalSchema = z.object({
@@ -105,6 +107,7 @@ function toJob(r: Record<string, unknown>, records: Map<string, unknown>): Job {
     milestones,
     budget: String(r.budget),
     budgetDisplay: formatTUSD8(BigInt(String(r.budget))),
+    currency: (r.currency as Currency) ?? "tusd8",
     status: r.status as Job["status"],
     createdAt: iso(r.created_at),
     proposalBucket: proposalBucket(Number(r.proposal_count ?? 0)),
@@ -158,11 +161,12 @@ export async function createJob(address: string, raw: unknown): Promise<{ id: st
   }));
   const budget = j.milestones.reduce((sum, m) => sum + m.amount, 0n);
   const skills = [...new Set(j.skills)];
+  if (j.currency === "sandbox" && !isSandboxEnabled()) throw new HttpError(400, "Sandbox dollars aren't available right now.");
 
   const [row] = await sql`
-    INSERT INTO jobs (client, title, description, category, skills, milestones, budget)
+    INSERT INTO jobs (client, title, description, category, skills, milestones, budget, currency)
     VALUES (${address}, ${j.title}, ${j.description}, ${j.category}, ${skills},
-            ${JSON.stringify(milestones)}::jsonb, ${budget.toString()}::numeric)
+            ${JSON.stringify(milestones)}::jsonb, ${budget.toString()}::numeric, ${j.currency})
     RETURNING id`;
   return { id: row.id as string };
 }
@@ -196,7 +200,7 @@ export async function listOpenJobs(params: URLSearchParams): Promise<JobPage> {
   const [cursorTime, cursorId] = splitCursor(before);
 
   const rows = await sql`
-    SELECT j.id, j.client, j.title, j.description, j.category, j.skills, j.milestones, j.budget, j.status,
+    SELECT j.id, j.client, j.title, j.description, j.category, j.skills, j.milestones, j.budget, j.currency, j.status,
            j.created_at, u.display_name AS client_name, u.company AS client_company,
            (SELECT count(*)::int FROM proposals p WHERE p.job_id = j.id AND p.status <> 'withdrawn') AS proposal_count,
            to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '_' || j.id AS cursor
@@ -221,7 +225,7 @@ export async function listOpenJobs(params: URLSearchParams): Promise<JobPage> {
 
 async function jobRow(id: string) {
   const [row] = await sql`
-    SELECT j.id, j.client, j.title, j.description, j.category, j.skills, j.milestones, j.budget, j.status,
+    SELECT j.id, j.client, j.title, j.description, j.category, j.skills, j.milestones, j.budget, j.currency, j.status,
            j.created_at, u.display_name AS client_name, u.company AS client_company,
            (SELECT count(*)::int FROM proposals p WHERE p.job_id = j.id AND p.status <> 'withdrawn') AS proposal_count
     FROM jobs j JOIN users u ON u.address = j.client
@@ -263,7 +267,7 @@ export async function listMyJobs(address: string): Promise<MyJob[]> {
   const user = await requireUser(address);
   if (user.role !== "client") throw new HttpError(403, "Only clients post jobs.");
   const rows = await sql`
-    SELECT j.id, j.client, j.title, j.description, j.category, j.skills, j.milestones, j.budget, j.status,
+    SELECT j.id, j.client, j.title, j.description, j.category, j.skills, j.milestones, j.budget, j.currency, j.status,
            j.created_at, u.display_name AS client_name, u.company AS client_company,
            count(p.id) FILTER (WHERE p.status <> 'withdrawn')::int AS proposal_count,
            count(p.id) FILTER (WHERE p.status = 'submitted')::int AS submitted,
@@ -400,7 +404,7 @@ export async function declineProposal(proposalId: string, address: string): Prom
 
 export async function listMyProposals(address: string): Promise<MyProposal[]> {
   const rows = await sql`
-    SELECT p.*, j.title AS job_title, j.status AS job_status, j.budget AS job_budget, u.display_name AS client_name
+    SELECT p.*, j.title AS job_title, j.status AS job_status, j.budget AS job_budget, j.currency AS job_currency, u.display_name AS client_name
     FROM proposals p JOIN jobs j ON j.id = p.job_id JOIN users u ON u.address = j.client
     WHERE p.freelancer = ${address}
     ORDER BY p.updated_at DESC, p.id DESC`;
@@ -411,6 +415,7 @@ export async function listMyProposals(address: string): Promise<MyProposal[]> {
       title: r.job_title as string,
       status: r.job_status as MyProposal["job"]["status"],
       budgetDisplay: formatTUSD8(BigInt(String(r.job_budget))),
+      currency: r.job_currency as Currency,
       clientName: r.client_name as string,
     },
   }));

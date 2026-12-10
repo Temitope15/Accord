@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { keccak256, toBytes } from "viem";
 import { z } from "zod";
+import { CURRENCIES, type Currency, contractKey, fromContractKey, symbolOf } from "@/lib/currency";
 import { formatTUSD8 } from "@/lib/decimals";
 import { computePayeeIdentityHash, hashCanonicalJson } from "@/lib/hashing";
 import {
@@ -61,7 +62,7 @@ export async function prepareHire(client: string, raw: unknown): Promise<HirePla
   const body = parse(PrepareBody, raw);
 
   const [row] = await sql`
-    SELECT p.id, p.freelancer, p.status, j.id AS job_id, j.client, j.title, j.status AS job_status, j.milestones
+    SELECT p.id, p.freelancer, p.status, j.id AS job_id, j.client, j.title, j.status AS job_status, j.milestones, j.currency
     FROM proposals p JOIN jobs j ON j.id = p.job_id
     WHERE p.id = ${body.proposalId}`;
   if (!row) throw new HttpError(404, "Proposal not found.");
@@ -93,6 +94,7 @@ export async function prepareHire(client: string, raw: unknown): Promise<HirePla
     })),
     windows: hireWindows(),
     createdAt: now,
+    currency: row.currency as Currency,
   };
   const total = terms.milestones.reduce((s, m) => s + BigInt(m.amount), 0n);
   return {
@@ -102,6 +104,7 @@ export async function prepareHire(client: string, raw: unknown): Promise<HirePla
     nameHash: computePayeeIdentityHash(name),
     total: total.toString(),
     totalDisplay: tusd(total),
+    currency: terms.currency!,
   };
 }
 
@@ -134,6 +137,7 @@ const TermsSchema = z
       endNotice: z.number().int(),
     }).strict(),
     createdAt: z.number().int(),
+    currency: z.enum(CURRENCIES).optional(),
   })
   .strict();
 
@@ -146,20 +150,23 @@ export async function recordHire(client: string, raw: unknown): Promise<{ id: nu
   const hires = escrowEvents(receipt).filter((e) => e.eventName === "ContractHired");
   if (hires.length !== 1) throw new HttpError(422, "That transaction isn't a hire.");
   const ev = hires[0].args as { id: bigint; client: string; freelancer: string; jobId: string; termsHash: string };
-  const id = Number(ev.id);
   const terms = body.terms as HireTerms;
+  const currency = receipt.currency;
+  const id = contractKey(currency, Number(ev.id));
 
   if (ev.client.toLowerCase() !== client) throw new HttpError(403, "This hire was made by a different wallet.");
   const mismatch = () => new HttpError(422, "The hire details don't match the transaction.");
   if (hashCanonicalJson(terms) !== ev.termsHash.toLowerCase()) throw mismatch();
   if (keccak256(toBytes(terms.jobId)) !== ev.jobId.toLowerCase()) throw mismatch();
   if (terms.client !== client || terms.freelancer !== ev.freelancer.toLowerCase()) throw mismatch();
+  if ((terms.currency ?? "tusd8") !== currency) throw mismatch();
 
   const [p] = await sql`
-    SELECT p.freelancer, j.client, j.title, j.milestones
+    SELECT p.freelancer, j.client, j.title, j.milestones, j.currency
     FROM proposals p JOIN jobs j ON j.id = p.job_id
     WHERE p.id = ${terms.proposalId} AND j.id = ${terms.jobId}`;
   if (!p || p.client !== client || p.freelancer !== terms.freelancer || p.title !== terms.title) throw mismatch();
+  if (p.currency !== currency) throw mismatch();
   const jobMs = p.milestones as StoredMilestone[];
   if (
     jobMs.length !== terms.milestones.length ||
@@ -245,6 +252,7 @@ function roleOf(row: Row, who: string): "client" | "freelancer" {
 }
 
 function summary(row: Row, chain: ChainContract, who: string): ContractSummary {
+  const currency = chain.currency;
   const terms = row.terms as HireTerms;
   const held = chain.total - chain.paid - chain.refunded;
   const money = { total: chain.total, paid: chain.paid, refunded: chain.refunded, held };
@@ -252,6 +260,8 @@ function summary(row: Row, chain: ChainContract, who: string): ContractSummary {
     ({ total: f(money.total), paid: f(money.paid), refunded: f(money.refunded), held: f(money.held) });
   return {
     id: Number(row.chain_id),
+    currency,
+    symbol: symbolOf(currency),
     jobId: row.job_id as string,
     title: terms.title,
     role: roleOf(row, who),
@@ -311,6 +321,7 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
   ]);
   const noteBy = new Map(notes.map((n) => [n.hash as string, n.body as Record<string, unknown>]));
   const terms = row.terms as HireTerms;
+  const sym = symbolOf(chain.currency);
 
   const lastChangeRequest = (i: number) => {
     const ev = [...events].reverse().find((e) => e.kind === "changes_requested" && e.milestone === i);
@@ -342,7 +353,7 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
     const note = data.hash ? noteBy.get(data.hash) : undefined;
     const kind = e.kind as string;
     let text = (ACTIVITY_TEXT[kind] ?? (() => kind.replace(/_/g, " ")))(n);
-    if ((kind === "paid" || kind === "auto_paid") && data.amount) text += ` (${tusd(BigInt(data.amount))} tUSD8)`;
+    if ((kind === "paid" || kind === "auto_paid") && data.amount) text += ` (${tusd(BigInt(data.amount))} ${sym})`;
     return {
       kind,
       milestone: e.milestone === null ? null : Number(e.milestone),
@@ -424,7 +435,10 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
   roleOf(row, who);
   const receipt = await escrowReceipt(txHash);
   const tx = txHash.toLowerCase();
-  const events = escrowEvents(receipt).filter((e) => (e.args as { id?: bigint }).id === BigInt(id));
+  const { currency, chainId } = fromContractKey(id);
+  const sym = symbolOf(currency);
+  const events =
+    receipt.currency === currency ? escrowEvents(receipt).filter((e) => (e.args as { id?: bigint }).id === BigInt(chainId)) : [];
   if (events.length === 0) throw new HttpError(422, "That transaction has nothing to do with this contract.");
 
   const title = short((row.terms as HireTerms).title);
@@ -454,7 +468,7 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
       case "OfferDeclined":
         kind = "offer_declined";
         data = { amount: String(a.refunded) };
-        out.push({ recipient: client, kind: "contract_ended", title: `${freelancerName} declined your offer for ${title}. ${tusd(a.refunded as bigint)} tUSD8 was refunded to you.`, key });
+        out.push({ recipient: client, kind: "contract_ended", title: `${freelancerName} declined your offer for ${title}. ${tusd(a.refunded as bigint)} ${sym} was refunded to you.`, key });
         break;
       case "OfferWithdrawn":
         kind = "offer_withdrawn";
@@ -476,7 +490,7 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
         kind = auto ? "auto_paid" : "paid";
         data = { amount: String(a.amount) };
         const amount = tusd(a.amount as bigint);
-        out.push({ recipient: freelancer, kind: "milestone_paid", title: `You were paid ${amount} tUSD8 for milestone ${n! + 1} of ${title}${auto ? " (auto-approved)" : ""}.`, key });
+        out.push({ recipient: freelancer, kind: "milestone_paid", title: `You were paid ${amount} ${sym} for milestone ${n! + 1} of ${title}${auto ? " (auto-approved)" : ""}.`, key });
         if (auto) out.push({ recipient: client, kind: "milestone_paid", title: `Milestone ${n! + 1} of ${title} was auto-approved and paid.`, key: key + ":client" });
         break;
       }

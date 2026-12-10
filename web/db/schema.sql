@@ -150,3 +150,10 @@ CREATE INDEX IF NOT EXISTS contract_events_contract_idx ON contract_events (cont
 
 ALTER TABLE notes DROP CONSTRAINT IF EXISTS notes_hash_chk;
 ALTER TABLE notes ADD CONSTRAINT notes_hash_chk CHECK (hash ~ '^0x[0-9a-f]{64}$');
+
+-- Each job pays in one currency, and each currency has its own escrow: 'tusd8' (QDay's test stablecoin) or
+-- 'sandbox' (Accord sandbox dollars, mintable by anyone for trying big contracts). Contracts from the sandbox
+-- escrow are keyed as 1000000000 + their escrow id, so contract ids never collide.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS currency text NOT NULL DEFAULT 'tusd8';
+ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_currency_chk;
+ALTER TABLE jobs ADD CONSTRAINT jobs_currency_chk CHECK (currency IN ('tusd8', 'sandbox'));

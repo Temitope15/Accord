@@ -101,7 +101,7 @@ export default function JobPage() {
         <section className="db-panel" aria-label="Your proposal">
           <div className="jb-sent-row">
             <span>Budget</span>
-            <Money display={job.budgetDisplay} />
+            <Money display={job.budgetDisplay} currency={job.currency} />
           </div>
           <Action
             data={data}
@@ -154,7 +154,7 @@ function Action({
           <strong>{mine.status === "submitted" ? "Proposal sent" : "Your proposal"}</strong>
           <ProposalStatusPill status={mine.status} />
         </div>
-        <div className="jb-sent-row"><span>Your price</span><Money display={mine.priceDisplay} /></div>
+        <div className="jb-sent-row"><span>Your price</span><Money display={mine.priceDisplay} currency={job.currency} /></div>
         <div className="jb-sent-row"><span>Delivery</span><strong>{mine.deliveryDays} days</strong></div>
         <div className="jb-sent-row"><span>Sent</span><strong>{timeAgo(mine.createdAt)}</strong></div>
         {mine.status === "submitted" && open && (

@@ -15,12 +15,16 @@ import { timeAgo, useNotifications } from "@/components/dashboard/NotificationsP
 import { ConfirmButton, Money, api, withCommas } from "@/components/jobs/parts";
 import { explorerTxUrl } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI } from "@/lib/contracts/abis";
-import { ACCORD_ESCROW_ADDRESS } from "@/lib/contracts/config";
+import { CURRENCY, fromContractKey } from "@/lib/currency";
 import type { ContractMilestone, ContractRoom } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 import "@/components/contracts/contracts.css";
 
-const ESCROW = { address: ACCORD_ESCROW_ADDRESS, abi: ACCORD_ESCROW_ABI };
+/** The escrow this contract lives in, and its id there (the app's contract key differs for sandbox dollars). */
+const escrowOf = (key: number) => {
+  const { currency, chainId } = fromContractKey(key);
+  return { escrow: { address: CURRENCY[currency].escrow, abi: ACCORD_ESCROW_ABI }, chainId: BigInt(chainId) };
+};
 const fmtDate = (s: number) => new Date(s * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 /** Re-renders every `ms` so countdowns stay current. */
@@ -97,12 +101,12 @@ export default function ContractRoomPage() {
         {(room.status === "declined" || room.status === "withdrawn") && (
           <p className="jb-note">
             {room.status === "declined" ? `${room.freelancer.name} declined this offer.` : "The client withdrew this offer."} The full{" "}
-            {withCommas(room.moneyDisplay.total)} tUSD8 went back to {isClient ? "you" : room.client.name}.
+            {withCommas(room.moneyDisplay.total)} {room.symbol} went back to {isClient ? "you" : room.client.name}.
           </p>
         )}
         {room.status === "completed" && (
           <p className="jb-note">
-            Every milestone is paid. {isClient ? `${room.freelancer.name} received` : "You received"} {withCommas(room.moneyDisplay.paid)} tUSD8 through escrow.
+            Every milestone is paid. {isClient ? `${room.freelancer.name} received` : "You received"} {withCommas(room.moneyDisplay.paid)} {room.symbol} through escrow.
           </p>
         )}
 
@@ -143,7 +147,7 @@ export default function ContractRoomPage() {
         </section>
         <section className="db-panel">
           <h2 className="jb-section-title">Contract details</h2>
-          <div className="jb-sent-row"><span>Contract</span><strong>#{room.id}</strong></div>
+          <div className="jb-sent-row"><span>Contract</span><strong>#{fromContractKey(room.id).chainId}{room.currency === "sandbox" ? " (sandbox)" : ""}</strong></div>
           <div className="jb-sent-row"><span>Review time</span><strong>{duration(room.windows.review)}</strong></div>
           <div className="jb-sent-row"><span>Hired</span><strong>{timeAgo(room.hiredAt)}</strong></div>
           <Link href={`/jobs/${room.jobId}`} className="db-link-btn">View the job post</Link>
@@ -158,7 +162,8 @@ function OfferBanner({ room, onDone }: { room: ContractRoom; onDone: () => Promi
   const tx = useWalletTx();
   const act = (fn: "acceptContract" | "declineOffer" | "withdrawOffer") =>
     tx.run(async () => {
-      const hash = await tx.send({ ...ESCROW, functionName: fn, args: [BigInt(room.id)] });
+      const { escrow, chainId } = escrowOf(room.id);
+      const hash = await tx.send({ ...escrow, functionName: fn, args: [chainId] });
       tx.setStage("saving");
       await syncTx(room.id, hash);
       await onDone();
@@ -169,7 +174,7 @@ function OfferBanner({ room, onDone }: { room: ContractRoom; onDone: () => Promi
       <div className="ct-banner">
         <h2>Waiting for {room.freelancer.name} to accept</h2>
         <p>
-          {withCommas(room.moneyDisplay.total)} tUSD8 is held safely in escrow. Until {room.freelancer.name} accepts, you can withdraw the
+          {withCommas(room.moneyDisplay.total)} {room.symbol} is held safely in escrow. Until {room.freelancer.name} accepts, you can withdraw the
           offer and get all of it back.
         </p>
         <div className="jb-actions">
@@ -184,7 +189,7 @@ function OfferBanner({ room, onDone }: { room: ContractRoom; onDone: () => Promi
     <div className="ct-banner">
       <h2>You&apos;ve been hired by {room.client.name}!</h2>
       <p>
-        The full {withCommas(room.moneyDisplay.total)} tUSD8 is already held in escrow. Accept to start: each milestone is paid to your wallet as
+        The full {withCommas(room.moneyDisplay.total)} {room.symbol} is already held in escrow. Accept to start: each milestone is paid to your wallet as
         soon as it&apos;s approved, or automatically if the client doesn&apos;t review it within {duration(room.windows.review)}.
       </p>
       <div className="jb-actions">
@@ -221,7 +226,7 @@ function MilestoneCard({ room, m, onDone }: { room: ContractRoom; m: ContractMil
           <strong>{m.title}</strong>
           <small>Due {fmtDate(m.dueDate)}</small>
         </span>
-        <Money display={m.display} />
+        <Money display={m.display} currency={room.currency} />
         <MilestonePill status={m.status} />
         <Icon name="chevron" size={16} className="ct-ms-chev" />
       </button>
@@ -266,7 +271,7 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
   const isClient = room.role === "client";
   const active = room.status === "active";
   const now = Date.now() / 1000;
-  const id = BigInt(room.id);
+  const { escrow: ESCROW, chainId: id } = escrowOf(room.id);
   const i = m.index;
   const [changing, setChanging] = useState(false);
   const [comment, setComment] = useState("");
@@ -310,7 +315,7 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
           >
             ✔
           </motion.span>
-          Paid {withCommas(m.display)} tUSD8{paidTx?.kind === "auto_paid" ? " (auto-approved)" : ""}
+          Paid {withCommas(m.display)} {room.symbol}{paidTx?.kind === "auto_paid" ? " (auto-approved)" : ""}
           {paidTx && (
             <a href={explorerTxUrl(paidTx.txHash)} target="_blank" rel="noopener noreferrer" className="db-link-btn" style={{ fontWeight: 600 }}>
               view transaction ↗
@@ -354,7 +359,7 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
           ) : (
             <div className="jb-actions">
               <button type="button" className="db-btn db-btn-primary" disabled={tx.busy} onClick={() => void approve()}>
-                {tx.busy ? "Paying…" : `Approve & pay ${withCommas(m.display)} tUSD8`}
+                {tx.busy ? "Paying…" : `Approve & pay ${withCommas(m.display)} ${room.symbol}`}
               </button>
               <button type="button" className="db-btn db-btn-outline" disabled={tx.busy} onClick={() => setChanging(true)}>Request changes</button>
             </div>
@@ -362,7 +367,7 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
         ) : overdue ? (
           <div className="jb-actions">
             <button type="button" className="db-btn db-btn-primary" disabled={tx.busy} onClick={() => void claim()}>
-              {tx.busy ? "Claiming…" : `Claim ${withCommas(m.display)} tUSD8`}
+              {tx.busy ? "Claiming…" : `Claim ${withCommas(m.display)} ${room.symbol}`}
             </button>
           </div>
         ) : (
@@ -430,7 +435,8 @@ function SubmitForm({
         method: "POST",
         body: JSON.stringify({ kind: "submission", milestone: m.index, links: okLinks, description }),
       });
-      await onSubmitted(await tx.send({ ...ESCROW, functionName: "submitWork", args: [BigInt(room.id), m.index, hash] }));
+      const { escrow, chainId } = escrowOf(room.id);
+      await onSubmitted(await tx.send({ ...escrow, functionName: "submitWork", args: [chainId, m.index, hash] }));
     });
 
   return (
