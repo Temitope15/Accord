@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules/
+out/
+cache/
+broadcast/
+web/.next/
+web/.next-*/
+*.tsbuildinfo
+
+# Environment files (secrets) — keep the .example templates committed
+.env
+.env.local
+.env.*.local
+web/.env
+web/.env.local
+!.env.example
+!web/.env.example
+
+# Local data from earlier prototypes
+.accord-data/
+web/.accord-data/
+
+# Private planning notes, design references and drafts (kept locally, never published)
+.planning/
+
+# Hosting CLIs
+.vercel/
+.netlify/

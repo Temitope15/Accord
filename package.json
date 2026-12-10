@@ -1,0 +1,42 @@
+{
+  "name": "accord",
+  "version": "1.0.0",
+  "description": "Freelance marketplace with milestone escrow on QDay Aevum",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "next build web",
+    "start": "next start web",
+    "typecheck": "tsc -p web/tsconfig.json --noEmit",
+    "contracts:compile": "node scripts/compile-contracts.mjs",
+    "contracts:test": "node --test --test-reporter=spec \"test/contracts/*.test.mjs\"",
+    "contracts:verify-tusd8": "node --env-file-if-exists=.env scripts/verify-aevum-tusd8.mjs",
+    "contracts:deploy": "node --env-file-if-exists=.env scripts/deploy-aevum.mjs",
+    "test": "npm run contracts:compile && npm run contracts:test",
+    "contracts:smoke": "node --env-file-if-exists=.env scripts/smoke-aevum.mjs",
+    "db:migrate": "node --env-file=web/.env.local scripts/db-migrate.mjs",
+    "test:web": "node --env-file=.env --env-file=web/.env.local --test --test-reporter=spec \"test/web/*.e2e.mjs\""
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@rainbow-me/rainbowkit": "^2.2.11",
+    "@tanstack/react-query": "^5.108.7",
+    "motion": "^15.0.2",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "viem": "^2.58.10",
+    "wagmi": "^2.19.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "^5.1.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "hardhat": "^2.22.19",
+    "solc": "0.8.24",
+    "typescript": "^6.0.3"
+  },
+  "private": true
+}

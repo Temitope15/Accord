@@ -1,0 +1,262 @@
+/* Accord — Global Styles & Light Neo-Brutalist Design Tokens (ctrl.xyz inspired) */
+:root {
+  /* Core Ctrl-inspired Palette */
+  --ctrl-white: #ffffff;
+  --ctrl-grey8: #f9faf9;
+  --ctrl-grey7: #ecefec;
+  --ctrl-grey6: #d1d6d2;
+  --ctrl-grey4: #a1a6a2;
+  --ctrl-green: #05c92f;
+  --ctrl-green-dark: #04a126;
+  --ctrl-deep-green: #001405;
+  --ctrl-light-green: #e2f2e5;
+  --ctrl-sky: #9dc4f5;
+  --ctrl-sky-card: #a7cbf6;
+  --ctrl-lemonade: #fbe74e;
+  --ctrl-lemonade-card: #fcea59;
+  --ctrl-baby: #ffcadc;
+  --ctrl-baby-card: #ffd0e2;
+  --ctrl-red: #ff5a4d;
+  --ctrl-blue: #2a5cd3;
+  --ctrl-black: #0f0f0f;
+  --ctrl-grey1: #5a585a;
+  --ctrl-grey2: #727472;
+  --ctrl-grey3: #6e726e;
+
+  /* Compatibility tokens for interior stub routes */
+  --accord-bg: #ffffff;
+  --accord-bg-secondary: #f9faf9;
+  --accord-fg: #0f0f0f;
+  --accord-fg-muted: #5a585a;
+  --accord-accent: #05c92f;
+  --accord-accent-glow: rgba(5, 201, 47, 0.2);
+  --accord-card: #ecefec;
+  --border-color: #0f0f0f;
+
+  --font-display: "Segoe UI Variable Display", "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Segoe UI Variable Text", "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  background-color: var(--ctrl-white);
+  color: var(--ctrl-black);
+  font-family: var(--font-sans);
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scrollbar-width: thin;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--ctrl-white);
+  color: var(--ctrl-black);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--ctrl-green);
+  color: var(--ctrl-black);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  color: var(--ctrl-black);
+}
+
+/* ===== Compatibility styles for existing interior workspace routes (/create, /agreements/[id], /receipts/[id], /security) ===== */
+.min-h-screen { min-height: 100vh; }
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.flex-1 { flex: 1 1 0%; }
+.items-center { align-items: center; }
+.items-start { align-items: flex-start; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.justify-end { justify-content: flex-end; }
+.grid { display: grid; }
+.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gap-2 { gap: 0.5rem; }
+.gap-3 { gap: 0.75rem; }
+.gap-4 { gap: 1rem; }
+.space-x-2 > * + * { margin-left: 0.5rem; }
+.space-x-4 > * + * { margin-left: 1rem; }
+.space-y-3 > * + * { margin-top: 0.75rem; }
+.space-y-6 > * + * { margin-top: 1.5rem; }
+.w-full { width: 100%; }
+.max-w-xl { max-width: 36rem; }
+.max-w-2xl { max-width: 42rem; }
+.max-w-3xl { max-width: 48rem; }
+.max-w-4xl { max-width: 56rem; }
+.mx-auto { margin-left: auto; margin-right: auto; }
+.p-3 { padding: 0.75rem; }
+.p-6 { padding: 1.5rem; }
+.p-8 { padding: 2rem; }
+.px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+.px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+.px-4 { padding-left: 1rem; padding-right: 1rem; }
+.px-8 { padding-left: 2rem; padding-right: 2rem; }
+.py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+.pt-12 { padding-top: 3rem; }
+.pb-8 { padding-bottom: 2rem; }
+.mt-1 { margin-top: 0.25rem; }
+.mt-2 { margin-top: 0.5rem; }
+.mt-4 { margin-top: 1rem; }
+.mt-6 { margin-top: 1.5rem; }
+.mt-8 { margin-top: 2rem; }
+.mb-1 { margin-bottom: 0.25rem; }
+.mb-2 { margin-bottom: 0.5rem; }
+.mb-3 { margin-bottom: 0.75rem; }
+.mb-4 { margin-bottom: 1rem; }
+.mb-6 { margin-bottom: 1.5rem; }
+.mb-8 { margin-bottom: 2rem; }
+.mr-2 { margin-right: 0.5rem; }
+.text-center { text-align: center; }
+.text-xs { font-size: 0.75rem; }
+.text-sm { font-size: 0.875rem; }
+.text-lg { font-size: 1.125rem; }
+.text-xl { font-size: 1.25rem; }
+.text-2xl { font-size: 1.5rem; }
+.text-3xl { font-size: 1.875rem; }
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+.uppercase { text-transform: uppercase; }
+.tracking-wider { letter-spacing: 0.05em; }
+.underline { text-decoration: underline; }
+.rounded { border-radius: 0.5rem; }
+.rounded-2xl { border-radius: 1.25rem; }
+.border { border: 2px solid var(--ctrl-black); }
+.border-b { border-bottom: 1px solid var(--ctrl-grey6); }
+.bg-\[var\(--accord-card\)\] { background-color: var(--ctrl-grey8); }
+.bg-\[var\(--accord-bg\)\] { background-color: var(--ctrl-white); }
+.bg-\[var\(--accord-bg-secondary\)\] { background-color: var(--ctrl-grey7); }
+.text-\[var\(--accord-fg-muted\)\] { color: var(--ctrl-grey1); }
+.text-\[var\(--accord-accent\)\] { color: var(--ctrl-green-dark); }
+.border-\[var\(--border-color\)\] { border-color: var(--ctrl-black); }
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ctrl-black);
+  color: var(--ctrl-white);
+  border: 2px solid var(--ctrl-black);
+  padding: 0.85rem 1.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.2s ease;
+}
+
+.btn-primary:hover {
+  background-color: var(--ctrl-green);
+  color: var(--ctrl-black);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ctrl-white);
+  color: var(--ctrl-black);
+  border: 2px solid var(--ctrl-black);
+  padding: 0.85rem 1.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: background-color 0.25s ease, transform 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background-color: var(--ctrl-grey7);
+  transform: translateY(-1px);
+}
+
+.split-progress-bar {
+  height: 12px;
+  background: var(--ctrl-grey7);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 0.75rem 0;
+}
+
+.split-progress-fill {
+  height: 100%;
+  background: var(--ctrl-green);
+  transition: width 0.35s ease;
+}
+
+.status-timeline {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--ctrl-grey8);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 1rem;
+  color: var(--ctrl-grey1);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.cop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  background: var(--ctrl-light-green);
+  border: 1.5px solid var(--ctrl-black);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ctrl-deep-green);
+}
+
+.hash-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  background: var(--ctrl-light-green);
+  border: 1.5px solid var(--ctrl-black);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ctrl-deep-green);
+}

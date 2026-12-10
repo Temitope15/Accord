@@ -1,0 +1,11 @@
+# Netlify: builds the Next.js app in web/. Dependencies live in the root package.json.
+# Netlify's Next.js runtime (OpenNext) is added automatically and turns API routes into functions.
+# Set the environment variables listed in web/.env.example in the Netlify UI BEFORE the first build:
+# NEXT_PUBLIC_* values are baked into the pages at build time.
+[build]
+  command = "npm run build"
+  publish = "web/.next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"

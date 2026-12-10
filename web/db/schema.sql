@@ -1,0 +1,108 @@
+-- Accord database schema (Neon Postgres). Idempotent: safe to run again.
+-- Money and reputation live on-chain (AccordEscrow). This database holds text, listings and
+-- notifications. Every wallet address is stored lowercase.
+
+-- One row per wallet that has signed in and finished onboarding.
+CREATE TABLE IF NOT EXISTS users (
+  address       text PRIMARY KEY CHECK (address ~ '^0x[0-9a-f]{40}$'),
+  role          text NOT NULL CHECK (role IN ('client', 'freelancer')),
+  display_name  text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 80),
+  headline      text NOT NULL DEFAULT '' CHECK (char_length(headline) <= 120),
+  bio           text NOT NULL DEFAULT '' CHECK (char_length(bio) <= 2000),
+  skills        text[] NOT NULL DEFAULT '{}',
+  -- [{ "title": "...", "url": "https://...", "description": "..." }]
+  portfolio     jsonb NOT NULL DEFAULT '[]',
+  -- { "website": "...", "github": "...", "linkedin": "...", "x": "..." }
+  links         jsonb NOT NULL DEFAULT '{}',
+  company       text NOT NULL DEFAULT '' CHECK (char_length(company) <= 80),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Single-use sign-in nonces (EIP-4361). Expired rows are deleted on each new nonce.
+CREATE TABLE IF NOT EXISTS login_nonces (
+  nonce       text PRIMARY KEY,
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client       text NOT NULL REFERENCES users(address),
+  title        text NOT NULL CHECK (char_length(title) BETWEEN 5 AND 120),
+  description  text NOT NULL CHECK (char_length(description) BETWEEN 20 AND 5000),
+  category     text NOT NULL DEFAULT '',
+  skills       text[] NOT NULL DEFAULT '{}',
+  -- [{ "title": "...", "criteria": "...", "amount": "<raw tUSD8 units>", "dueInDays": 7 }]
+  milestones   jsonb NOT NULL,
+  status       text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'hired', 'closed')),
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS jobs_open_idx ON jobs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS jobs_client_idx ON jobs (client);
+
+-- Proposals are visible only to the freelancer who sent them and the job's client (enforced in the API).
+CREATE TABLE IF NOT EXISTS proposals (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id        uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  freelancer    text NOT NULL REFERENCES users(address),
+  cover_letter  text NOT NULL CHECK (char_length(cover_letter) BETWEEN 20 AND 5000),
+  status        text NOT NULL DEFAULT 'submitted'
+                CHECK (status IN ('submitted', 'hired', 'declined', 'withdrawn')),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (job_id, freelancer)
+);
+CREATE INDEX IF NOT EXISTS proposals_freelancer_idx ON proposals (freelancer);
+
+-- Links an on-chain contract id to its job and stores the canonical terms whose hash is on-chain.
+CREATE TABLE IF NOT EXISTS contracts (
+  chain_id     bigint PRIMARY KEY,           -- AccordEscrow contract id
+  job_id       uuid NOT NULL REFERENCES jobs(id),
+  proposal_id  uuid REFERENCES proposals(id),
+  client       text NOT NULL,
+  freelancer   text NOT NULL,
+  terms        jsonb NOT NULL,
+  terms_hash   text NOT NULL,
+  hire_tx      text NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS contracts_client_idx ON contracts (client);
+CREATE INDEX IF NOT EXISTS contracts_freelancer_idx ON contracts (freelancer);
+
+-- Text behind each hash the escrow stores (submissions, comments, reasons, rulings, feedback).
+CREATE TABLE IF NOT EXISTS notes (
+  hash         text PRIMARY KEY,             -- keccak256 of the canonical JSON body
+  contract_id  bigint NOT NULL,
+  author       text NOT NULL,
+  kind         text NOT NULL,
+  body         jsonb NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notes_contract_idx ON notes (contract_id);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  recipient   text NOT NULL,
+  kind        text NOT NULL,
+  title       text NOT NULL,
+  link        text NOT NULL DEFAULT '',
+  read_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications (recipient, created_at DESC);
+
+-- Notification rules enforced by the database itself (re-created on every migrate, so edits apply).
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key text UNIQUE;
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_chk;
+ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_chk CHECK (recipient ~ '^0x[0-9a-f]{40}$');
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_kind_chk;
+ALTER TABLE notifications ADD CONSTRAINT notifications_kind_chk CHECK (kind IN (
+  'proposal_received', 'hired', 'contract_accepted', 'work_submitted', 'changes_requested', 'milestone_paid',
+  'milestone_rejected', 'offer_received', 'sent_to_arbitration', 'ruling_made', 'contract_ended', 'feedback_received'));
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_title_chk;
+ALTER TABLE notifications ADD CONSTRAINT notifications_title_chk CHECK (char_length(title) BETWEEN 1 AND 200);
+-- Internal paths only: a notification can never send someone to another site.
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_link_chk;
+ALTER TABLE notifications ADD CONSTRAINT notifications_link_chk
+  CHECK (link = '' OR (link ~ '^/' AND link !~ '^//' AND strpos(link, chr(92)) = 0));
+CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications (recipient) WHERE read_at IS NULL;

@@ -1,0 +1,20 @@
+Accord
+Copyright (c) 2026 Accord contributors
+Licensed under the MIT License (see LICENSE).
+
+This project uses the following open-source software:
+
+- OpenZeppelin Contracts (MIT): ReentrancyGuard, Ownable2Step, IERC20, SafeERC20
+  https://github.com/OpenZeppelin/openzeppelin-contracts
+- QDay Aevum Starter Kit (MIT): network configuration and tUSD8 reference
+  https://github.com/qday-io/aevum-starter-kit
+- viem (MIT): https://github.com/wevm/viem
+- wagmi (MIT): https://github.com/wevm/wagmi
+- RainbowKit (MIT): https://github.com/rainbow-me/rainbowkit
+- TanStack Query (MIT): https://github.com/TanStack/query
+- Next.js (MIT): https://github.com/vercel/next.js
+- React (MIT): https://github.com/facebook/react
+- Zod (MIT): https://github.com/colinhacks/zod
+- Motion (MIT): https://github.com/motiondivision/motion
+- Neon serverless driver (MIT): https://github.com/neondatabase/serverless
+- Hardhat (MIT), used for local contract tests: https://github.com/NomicFoundation/hardhat
