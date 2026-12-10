@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { keccak256, toBytes } from "viem";
 import { z } from "zod";
-import { CURRENCIES, type Currency, contractKey, fromContractKey, isSandboxEnabled, symbolOf } from "@/lib/currency";
+import { CURRENCIES, CURRENCY, type Currency, contractKey, fromContractKey, isSandboxEnabled, symbolOf } from "@/lib/currency";
 import { formatTUSD8 } from "@/lib/decimals";
 import { computePayeeIdentityHash, hashCanonicalJson } from "@/lib/hashing";
 import {
@@ -19,6 +19,7 @@ import {
   touched,
   verifiedName,
 } from "@/lib/server/chain";
+import { type DisputeCase, aiArbiterAddress, aiVerdict, isAiConfigured, rulingText, signRuling } from "@/lib/server/ai-arbiter";
 import { sql } from "@/lib/server/db";
 import { HttpError } from "@/lib/server/http";
 import { amountSchema, requireUser } from "@/lib/server/jobs";
@@ -50,7 +51,10 @@ const parse = <T extends z.ZodType>(schema: T, raw: unknown, msg = "Invalid requ
   return r.data;
 };
 const short = (title: string, max = 80) => (title.length > max ? title.slice(0, max - 1) + "…" : title);
+/** 1234567.5 → "1,234,567.50" */
 const tusd = (v: bigint) => formatTUSD8(v);
+/** For sentences: 1234567.5 → "1,234,567.50". (Display fields stay plain for the app to format.) */
+const money = (v: bigint) => tusd(v).replace(/^\d+/, (n) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ","));
 
 // ---------------- Hire: prepare ----------------
 
@@ -386,13 +390,17 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
   const resolutionOf = (i: number): DisputeResolution | null => {
     const e = [...events].reverse().find((x) => x.kind === "resolved" && x.milestone === i);
     if (!e) return null;
-    const data = e.data as { toFreelancer: string; toClient: string; how: DisputeResolution["how"]; hash?: string };
+    const data = e.data as { toFreelancer: string; toClient: string; how: DisputeResolution["how"]; hash?: string; ai?: boolean };
+    const note = data.hash ? noteBy.get(data.hash) : undefined;
+    const ai = note?.ai as DisputeResolution["ai"] | undefined;
     return {
       how: data.how,
       toFreelancerDisplay: tusd(BigInt(data.toFreelancer)),
       toClientDisplay: tusd(BigInt(data.toClient)),
-      ruling: data.hash ? ((noteBy.get(data.hash)?.text as string) ?? null) : null,
+      ruling: (ai?.summary ?? (note?.text as string)) ?? null,
       txHash: e.tx_hash as string,
+      byAi: Boolean(data.ai),
+      ai: ai ?? null,
     };
   };
 
@@ -422,12 +430,12 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
     const note = data.hash ? noteBy.get(data.hash) : undefined;
     const kind = e.kind as string;
     let text = (ACTIVITY_TEXT[kind] ?? (() => kind.replace(/_/g, " ")))(n);
-    if ((kind === "paid" || kind === "auto_paid") && data.amount) text += ` (${tusd(BigInt(data.amount))} ${sym})`;
+    if ((kind === "paid" || kind === "auto_paid") && data.amount) text += ` (${money(BigInt(data.amount))} ${sym})`;
     const d = e.data as { toFreelancer?: string; toClient?: string; how?: string };
-    if (kind === "split_offered" && d.toFreelancer) text += `: ${tusd(BigInt(d.toFreelancer))} ${sym} to the freelancer`;
+    if (kind === "split_offered" && d.toFreelancer) text += `: ${money(BigInt(d.toFreelancer))} ${sym} to the freelancer`;
     if (kind === "resolved" && d.toFreelancer !== undefined) {
-      const by = d.how === "ruled" ? "by the arbitrator" : d.how === "timed_out" ? "50/50 (no ruling in time)" : "by agreement";
-      text = `Dispute on milestone ${n} settled ${by}: ${tusd(BigInt(d.toFreelancer))} ${sym} to the freelancer, ${tusd(BigInt(d.toClient!))} ${sym} back to the client`;
+      const by = (e.data as { ai?: boolean }).ai ? "by Accord's AI arbitrator" : d.how === "ruled" ? "by the arbitrator" :d.how === "timed_out" ? "50/50 (no ruling in time)" : "by agreement";
+      text = `Dispute on milestone ${n} settled ${by}: ${money(BigInt(d.toFreelancer))} ${sym} to the freelancer, ${money(BigInt(d.toClient!))} ${sym} back to the client`;
     }
     return {
       kind,
@@ -440,8 +448,12 @@ export async function getContractRoom(id: number, who: string): Promise<Contract
     };
   });
 
+  const aiAddr = aiArbiterAddress();
+  const aiArbiter = Boolean(aiAddr && isAiConfigured() && (await isArbitratorOn(chain.currency, aiAddr)));
+
   return {
     ...summary(row, chain, who, role),
+    aiArbiter,
     windows: chain.windows,
     acceptedAt: chain.acceptedAt,
     hireTx: row.hire_tx as string,
@@ -511,6 +523,109 @@ export async function createNote(id: number, who: string, raw: unknown): Promise
   return { hash };
 }
 
+// ---------------- AI arbitration ----------------
+
+const MilestoneBody = z.object({ milestone: z.number().int().min(0).max(9) });
+
+/** Everything the AI arbitrator needs to judge one disputed milestone, from the agreed terms and the notes. */
+async function disputeCase(row: Row, chain: ChainContract, i: number): Promise<DisputeCase> {
+  const id = Number(row.chain_id);
+  const terms = row.terms as HireTerms;
+  const [[job], notes, events] = await Promise.all([
+    sql`SELECT title, description, category FROM jobs WHERE id = ${row.job_id as string}`,
+    sql`SELECT hash, kind, body FROM notes WHERE contract_id = ${id} ORDER BY created_at`,
+    sql`SELECT kind, data FROM contract_events WHERE contract_id = ${id} AND milestone = ${i} ORDER BY created_at, log_index`,
+  ]);
+  const noteBy = new Map(notes.map((n) => [n.hash as string, n.body as Record<string, unknown>]));
+  const m = chain.milestones[i];
+  const sym = symbolOf(chain.currency);
+  const sub = noteBy.get(m.submissionHash);
+  const reason = m.dispute ? noteBy.get(m.dispute.reasonHash) : undefined;
+  const changeRequests = events
+    .filter((e) => e.kind === "changes_requested")
+    .map((e) => noteBy.get((e.data as { hash?: string }).hash ?? "")?.text as string | undefined)
+    .filter((t): t is string => !!t);
+  const offers = events
+    .filter((e) => e.kind === "split_offered")
+    .map((e) => {
+      const to = BigInt((e.data as { toFreelancer: string }).toFreelancer);
+      return `${money(to)} ${sym} to the freelancer, ${money(m.amount - to)} ${sym} back to the client`;
+    });
+  const opened = [...events].reverse().find((e) => e.kind === "rejected" || e.kind === "escalated");
+  return {
+    job: { title: terms.title, description: (job?.description as string) ?? "", category: (job?.category as string) ?? "" },
+    milestone: {
+      number: i + 1,
+      of: chain.milestones.length,
+      title: terms.milestones[i]?.title ?? `Milestone ${i + 1}`,
+      criteria: terms.milestones[i]?.criteria ?? "",
+      amount: tusd(m.amount),
+      symbol: sym,
+      dueDate: new Date(m.dueDate * 1000).toISOString().slice(0, 10),
+    },
+    submission: sub ? { links: (sub.links as string[]) ?? [], description: (sub.description as string) ?? "" } : null,
+    dispute: { openedBy: opened?.kind === "escalated" ? "freelancer" : "client", reason: (reason?.text as string) ?? null },
+    changeRequests,
+    offers,
+  };
+}
+
+const shareOf = (amount: bigint, percent: number) => (amount * BigInt(Math.round(percent))) / 100n;
+
+/** A non-binding AI opinion while the two sides negotiate: what a fair split looks like, and why. */
+export async function aiAdvice(id: number, who: string, raw: unknown) {
+  const { milestone: i } = parse(MilestoneBody, raw);
+  const row = await contractRow(id);
+  await accessOf(row, who);
+  const chain = await readEscrowContract(id, { fresh: true });
+  const m = chain.milestones[i];
+  if (!m || (m.status !== "disputed" && m.status !== "in_arbitration")) throw new HttpError(409, "This milestone isn't disputed.");
+  const verdict = await aiVerdict(await disputeCase(row, chain, i));
+  const toFreelancer = shareOf(m.amount, verdict.freelancerPercent);
+  return { verdict, toFreelancer: toFreelancer.toString(), toFreelancerDisplay: tusd(toFreelancer), toClientDisplay: tusd(m.amount - toFreelancer) };
+}
+
+/**
+ * The AI arbitrator rules on a milestone in arbitration: Gemini decides the split, the ruling text is stored
+ * under its hash, and the AI arbitrator's wallet signs rule(). Returns the tx hash; the browser then syncs it.
+ */
+export async function requestAiRuling(id: number, who: string, raw: unknown) {
+  const { milestone: i } = parse(MilestoneBody, raw);
+  const row = await contractRow(id);
+  await accessOf(row, who);
+  const ai = aiArbiterAddress();
+  if (!ai || !isAiConfigured()) throw new HttpError(503, "The AI arbitrator isn't configured on this server.");
+  const { currency, chainId } = fromContractKey(id);
+  if (!(await isArbitratorOn(currency, ai))) throw new HttpError(503, "The AI arbitrator isn't registered on this escrow yet.");
+  const chain = await readEscrowContract(id, { fresh: true });
+  const m = chain.milestones[i];
+  if (!m || m.status !== "in_arbitration") throw new HttpError(409, "This milestone isn't waiting for an arbitrator.");
+  const [recent] = await sql`
+    SELECT 1 FROM notes WHERE contract_id = ${id} AND author = ${ai} AND kind = 'ruling'
+      AND (body->>'milestone')::int = ${i} AND created_at > now() - interval '3 minutes'`;
+  if (recent) throw new HttpError(409, "The AI arbitrator is already ruling on this milestone. Refresh in a moment.");
+
+  const verdict = await aiVerdict(await disputeCase(row, chain, i));
+  const toFreelancer = shareOf(m.amount, verdict.freelancerPercent);
+  const sym = symbolOf(currency);
+  const body = {
+    kind: "ruling",
+    milestone: i,
+    text: rulingText(verdict, sym, tusd(toFreelancer), tusd(m.amount - toFreelancer)),
+    ai: verdict,
+    contractId: id,
+    author: ai,
+    nonce: randomBytes(8).toString("hex"),
+  };
+  const hash = hashCanonicalJson(body);
+  await sql`
+    INSERT INTO notes (hash, contract_id, author, kind, body)
+    VALUES (${hash}, ${id}, ${ai}, 'ruling', ${JSON.stringify(body)}::jsonb)
+    ON CONFLICT (hash) DO NOTHING`;
+  const txHash = await signRuling(CURRENCY[currency].escrow, BigInt(chainId), i, toFreelancer, hash as `0x${string}`);
+  return { txHash, verdict };
+}
+
 // ---------------- Sync: verified events → activity + notifications ----------------
 
 type Out = { recipient: string; kind: NotificationKind; title: string; key: string };
@@ -555,7 +670,7 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
       case "OfferDeclined":
         kind = "offer_declined";
         data = { amount: String(a.refunded) };
-        out.push({ recipient: client, kind: "contract_ended", title: `${freelancerName} declined your offer for ${title}. ${tusd(a.refunded as bigint)} ${sym} was refunded to you.`, key });
+        out.push({ recipient: client, kind: "contract_ended", title: `${freelancerName} declined your offer for ${title}. ${money(a.refunded as bigint)} ${sym} was refunded to you.`, key });
         break;
       case "OfferWithdrawn":
         kind = "offer_withdrawn";
@@ -603,7 +718,7 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
         out.push({
           recipient: byClient ? freelancer : client,
           kind: "offer_received",
-          title: `${byClient ? clientName : freelancerName} offered a split on milestone ${n! + 1} of ${title}: ${tusd(a.toFreelancer as bigint)} ${sym} to the freelancer.`,
+          title: `${byClient ? clientName : freelancerName} offered a split on milestone ${n! + 1} of ${title}: ${money(a.toFreelancer as bigint)} ${sym} to the freelancer.`,
           key,
         });
         break;
@@ -618,9 +733,16 @@ export async function syncTx(id: number, who: string, raw: unknown): Promise<{ r
         kind = "resolved";
         const how = (["settled", "ruled", "timed_out"] as const)[Number(a.how)] ?? "settled";
         const hash = String(a.rulingHash).toLowerCase();
-        data = { toFreelancer: String(a.toFreelancer), toClient: String(a.toClient), how, ...(/^0x0+$/.test(hash) ? {} : { hash }) };
-        const what = `${tusd(a.toFreelancer as bigint)} ${sym} to the freelancer, ${tusd(a.toClient as bigint)} ${sym} back to the client`;
-        const verb = how === "ruled" ? "The arbitrator ruled" : how === "timed_out" ? "No ruling came in time, so it was split 50/50" : "You agreed a split";
+        const byAi = how === "ruled" && String(a.arbitrator).toLowerCase() === aiArbiterAddress();
+        data = {
+          toFreelancer: String(a.toFreelancer),
+          toClient: String(a.toClient),
+          how,
+          ...(/^0x0+$/.test(hash) ? {} : { hash }),
+          ...(byAi ? { ai: true } : {}),
+        };
+        const what = `${money(a.toFreelancer as bigint)} ${sym} to the freelancer, ${money(a.toClient as bigint)} ${sym} back to the client`;
+        const verb = byAi ? "Accord's AI arbitrator ruled" : how === "ruled" ? "The arbitrator ruled" :how === "timed_out" ? "No ruling came in time, so it was split 50/50" : "You agreed a split";
         // An agreed split is a payment; a ruling or a timeout is an outcome neither side chose.
         const note: NotificationKind = how === "settled" ? "milestone_paid" : "ruling_made";
         out.push({ recipient: client, kind: note, title: `Milestone ${n! + 1} of ${title} is settled. ${verb}: ${what}.`, key: key + ":client" });

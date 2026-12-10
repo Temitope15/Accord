@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard" },
   { label: "How It Works", href: "#how-it-works" },
   { label: "Use Cases", href: "#scenarios" },
-  { label: "Security", href: "#security" },
+  { label: "Security", href: "/security" },
   { label: "FAQ", href: "#faq" },
 ];
 

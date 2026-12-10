@@ -44,10 +44,11 @@ const FAQS: FaqEntry[] = [
     ],
   },
   {
-    q: "How is the disputed 200 tUSD8 settled?",
+    q: "How is the disputed 200 tUSD8 settled? Where does AI come in?",
     a: [
       "Only the disputed milestone is held: everything already approved has been paid. Either side can propose a split, and if the other accepts, the escrow pays it out immediately with no fee.",
-      "If they can't agree in time, either side can send it to an Accord arbitrator, who rules on-chain how to split it. There is no arbitration fee. Every step is a transaction you can check on the QDay explorer.",
+      "While they negotiate, either side can ask Accord AI for a fair split. It reads the milestone's agreed criteria, the submitted work and both sides' notes, and explains what was met and what was missed.",
+      "If they still can't agree, either side sends it to arbitration. Accord's AI arbitrator rules on the split, and its own wallet signs the payout on the escrow; it can never be one of the parties, and it can only move the disputed milestone. There is no arbitration fee, and every step is a transaction you can check on the QDay explorer.",
     ],
   },
   {

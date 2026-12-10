@@ -51,6 +51,12 @@ const THREATS: { risk: string; stop: string; rule: string }[] = [
     rule: "rule(): reverts NotArbitrator for non-arbitrators and parties",
   },
   {
+    risk: "An AI that can be talked into a verdict",
+    stop:
+      "Accord AI judges only against what was agreed: the milestone's \"done when\" criteria and the job description. Everything the two sides wrote is passed to it as evidence, never as instructions, and it ignores text that tries to steer the ruling. Its wallet is a registered arbitrator like any other: it can never be a party, can only move the disputed milestone, and its full reasoning is hashed on-chain for both sides to read.",
+    rule: "rule() from the AI arbitrator's wallet: same NotArbitrator and amount checks",
+  },
+  {
     risk: "Money stuck forever",
     stop: "Every waiting period has a deadline. If an arbitrator doesn't rule in time, anyone can split the milestone 50/50 and both sides are paid.",
     rule: "claimArbitrationTimeout(): after the arbitration window",

@@ -109,3 +109,15 @@
 .ct-offer { background: #eef4ff; }
 .ct-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; }
 .ct-split .jb-field { max-width: 240px; }
+
+/* Accord AI: advice while negotiating, rulings in arbitration */
+.ct-ai { background: linear-gradient(135deg, #eef4ff 0%, #f6efff 100%); border-color: var(--ctrl-black); }
+.ct-ai .ct-box-label { color: #5b3fd1; }
+.ct-ai-findings { display: grid; gap: 8px; margin: 4px 0; }
+.ct-ai-summary { margin: 0; font-weight: 600; }
+.ct-ai-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.92rem; }
+.ct-ai-list li { padding-left: 24px; position: relative; }
+.ct-ai-list.is-met li::before { content: "✓"; position: absolute; left: 4px; color: #0a8a24; font-weight: 800; }
+.ct-ai-list.is-missing li::before { content: "✗"; position: absolute; left: 4px; color: #c2361f; font-weight: 800; }
+.ct-ai-findings details summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.ct-ai-findings details p { margin: 6px 0 0; font-size: 0.92rem; }

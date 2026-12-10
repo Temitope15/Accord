@@ -17,7 +17,7 @@ import { explorerTxUrl } from "@/lib/aevum";
 import { ACCORD_ESCROW_ABI } from "@/lib/contracts/abis";
 import { CURRENCY, fromContractKey } from "@/lib/currency";
 import { formatTUSD8, parseTUSD8 } from "@/lib/decimals";
-import type { ContractMilestone, ContractRoom } from "@/lib/types";
+import type { AiVerdict, ContractMilestone, ContractRoom } from "@/lib/types";
 import "@/components/jobs/jobs.css";
 import "@/components/contracts/contracts.css";
 
@@ -489,6 +489,31 @@ function MilestoneBody({ room, m, onDone }: { room: ContractRoom; m: ContractMil
   );
 }
 
+type AiAdvice = { verdict: AiVerdict; toFreelancer: string; toFreelancerDisplay: string; toClientDisplay: string };
+
+/** What Accord AI found: requirements met and missed, and its reasoning. */
+function AiFindings({ v }: { v: AiVerdict }) {
+  return (
+    <div className="ct-ai-findings">
+      <p className="ct-ai-summary">{v.summary}</p>
+      {v.requirementsMet.length > 0 && (
+        <ul className="ct-ai-list is-met">{v.requirementsMet.map((x) => <li key={x}>{x}</li>)}</ul>
+      )}
+      {v.requirementsMissing.length > 0 && (
+        <ul className="ct-ai-list is-missing">{v.requirementsMissing.map((x) => <li key={x}>{x}</li>)}</ul>
+      )}
+      {v.reasoning && (
+        <details>
+          <summary>How Accord AI decided</summary>
+          <p>{v.reasoning}</p>
+          {v.linksChecked.length > 0 && <p className="jb-muted">Links checked: {v.linksChecked.join(", ")}</p>}
+        </details>
+      )}
+      <small className="jb-muted">Decided by {v.freelancerPercent}% to the freelancer · {v.model}</small>
+    </div>
+  );
+}
+
 const toRaw = (v: string): bigint | null => {
   try {
     return parseTUSD8(v.replace(/,/g, "").trim());
@@ -526,6 +551,36 @@ function DisputePanel({
 
   const send = (functionName: string, args: readonly unknown[]) =>
     tx.run(async () => finish(await tx.send({ ...ESCROW, functionName, args })));
+
+  // ---- Accord AI: a non-binding opinion while negotiating, or a binding ruling in arbitration ----
+  const [advice, setAdvice] = useState<AiAdvice | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const askAi = async () => {
+    setThinking(true);
+    setAiError(null);
+    try {
+      setAdvice(await api<AiAdvice>(`/api/contracts/${room.id}/ai`, { method: "POST", body: JSON.stringify({ mode: "advice", milestone: i }) }));
+    } catch (err) {
+      setAiError((err as Error).message);
+    } finally {
+      setThinking(false);
+    }
+  };
+  const aiRule = () =>
+    tx.run(async () => {
+      setThinking(true);
+      try {
+        const { txHash } = await api<{ txHash: string }>(`/api/contracts/${room.id}/ai`, {
+          method: "POST",
+          body: JSON.stringify({ mode: "rule", milestone: i }),
+        });
+        tx.setStage("chain");
+        await finish(txHash);
+      } finally {
+        setThinking(false);
+      }
+    });
   const rule = () =>
     tx.run(async () => {
       const { hash } = await api<{ hash: `0x${string}` }>(`/api/contracts/${room.id}/notes`, {
@@ -537,15 +592,21 @@ function DisputePanel({
 
   if (m.resolution) {
     const r = m.resolution;
-    const how = r.how === "ruled" ? "The Accord arbitrator ruled" : r.how === "timed_out" ? "No ruling came in time, so it was split 50/50" : "Both sides agreed a split";
+    const how = r.byAi
+      ? "Accord's AI arbitrator ruled"
+      : r.how === "ruled"
+        ? "The Accord arbitrator ruled"
+        : r.how === "timed_out"
+          ? "No ruling came in time, so it was split 50/50"
+          : "Both sides agreed a split";
     return (
       <div className="ct-box ct-dispute is-resolved">
-        <span className="ct-box-label">Dispute settled</span>
+        <span className="ct-box-label">{r.byAi ? "✦ Settled by Accord AI" : "Dispute settled"}</span>
         <p>
           {how}: <strong>{withCommas(r.toFreelancerDisplay)} {sym}</strong> to {room.freelancer.name},{" "}
           <strong>{withCommas(r.toClientDisplay)} {sym}</strong> back to {room.client.name}.
         </p>
-        {r.ruling && <q>{r.ruling}</q>}
+        {r.ai ? <AiFindings v={r.ai} /> : r.ruling && <q>{r.ruling}</q>}
         <a href={explorerTxUrl(r.txHash)} target="_blank" rel="noopener noreferrer" className="db-link-btn">view transaction ↗</a>
       </div>
     );
@@ -596,6 +657,23 @@ function DisputePanel({
           </div>
         ) : (
           <>
+            {room.aiArbiter && (
+              <div className="ct-box ct-ai">
+                <span className="ct-box-label">✦ Accord AI arbitrator</span>
+                <p>
+                  Accord AI checks the work against what you both agreed: the milestone&apos;s &quot;done when&quot; criteria, the job
+                  description, the submitted links and both sides&apos; notes. It decides the split, and its wallet signs the ruling on
+                  the escrow. It can&apos;t be either of you, and it can only move this milestone&apos;s {withCommas(m.display)} {sym}.
+                </p>
+                <div className="jb-actions">
+                  <ConfirmButton
+                    label={thinking ? "Accord AI is reviewing the work…" : "Have Accord AI rule now"}
+                    confirm="Yes, accept the AI's ruling"
+                    onConfirm={async () => void (await aiRule())}
+                  />
+                </div>
+              </div>
+            )}
             <span className="ct-clock">
               <Icon name="clock" size={16} />
               {late ? "The arbitrator didn't rule in time." : `An Accord arbitrator will rule within ${countdown(d.rulingDeadline)}.`}
@@ -635,6 +713,41 @@ function DisputePanel({
             </div>
           )}
           {myOffer && <small className="jb-muted">Waiting for {nameOf(myOffer.by === "client" ? "freelancer" : "client")} to accept.</small>}
+        </div>
+      )}
+      {room.aiArbiter && (
+        <div className="ct-box ct-ai">
+          <span className="ct-box-label">✦ Ask Accord AI</span>
+          {advice ? (
+            <>
+              <p>
+                A fair split by the agreed criteria: <strong>{withCommas(advice.toFreelancerDisplay)} {sym}</strong> to {room.freelancer.name},{" "}
+                <strong>{withCommas(advice.toClientDisplay)} {sym}</strong> back to {room.client.name}. This is advice: nothing moves unless
+                you both agree.
+              </p>
+              <AiFindings v={advice.verdict} />
+              {role !== "arbitrator" && (
+                <div className="jb-actions">
+                  <button type="button" className="db-btn db-btn-outline db-btn-sm" disabled={tx.busy} onClick={() => setSplit(advice.toFreelancerDisplay.replace(/,/g, ""))}>
+                    Use this split in my offer
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p>
+                Not sure what&apos;s fair? Accord AI reads the milestone&apos;s criteria, the submitted work and both sides&apos; notes, and
+                suggests a split. It&apos;s free, private to this contract, and nothing is paid until you both agree.
+              </p>
+              <div className="jb-actions">
+                <button type="button" className="db-btn db-btn-primary db-btn-sm" disabled={thinking} onClick={() => void askAi()}>
+                  {thinking ? "Accord AI is reviewing the work…" : "Ask Accord AI for a fair split"}
+                </button>
+              </div>
+            </>
+          )}
+          {aiError && <p className="jb-error" role="alert" style={{ margin: 0 }}>{aiError}</p>}
         </div>
       )}
       {role !== "arbitrator" && (

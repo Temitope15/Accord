@@ -40,12 +40,12 @@ const STAGES: StageConfig[] = [
   },
   {
     id: 2,
-    tag: "Ring-Fenced",
+    tag: "AI Arbitration",
     tagBg: "rgba(255, 255, 255, 0.55)",
     cardBg: "#FFCADC",
-    title: "Resolve every dispute with proof.",
+    title: "Disputes settled by Accord AI.",
     rightText:
-      "Settle the remaining 200 tUSD8 with a split you both accept, or an Accord arbitrator: every step on-chain.",
+      "Settle the remaining 200 tUSD8 with a split you both accept, or let Accord AI rule against the agreed criteria: every step on-chain.",
     scrollTarget: 0.88,
   },
 ];

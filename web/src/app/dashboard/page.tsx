@@ -42,13 +42,13 @@ const STEPS: Record<Role, { title: string; body: string }[]> = {
     { title: "Post a job", body: "Describe the work and split it into milestones." },
     { title: "Hire & fund escrow", body: "Pick a proposal. The full price waits safely in escrow." },
     { title: "Approve milestones", body: "Each approval pays the freelancer instantly." },
-    { title: "Leave feedback", body: "Your rating goes on their on-chain track record." },
+    { title: "Disputes? Accord AI settles them", body: "Reject a milestone and only it is held. Accord AI checks the work against the brief and rules on the split." },
   ],
   freelancer: [
     { title: "Show your work", body: "Add portfolio pieces so clients trust you." },
     { title: "Send proposals", body: "Pitch for jobs that match your skills." },
     { title: "Accept a contract", body: "The client's money is already in escrow." },
-    { title: "Get paid per milestone", body: "Approved work pays out to your wallet instantly." },
+    { title: "Get paid per milestone", body: "Approved work pays out instantly. If fair work is refused, Accord AI checks it against the brief." },
   ],
 };
 

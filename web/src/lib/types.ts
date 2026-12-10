@@ -286,6 +286,20 @@ export interface DisputeResolution {
   toClientDisplay: string;
   ruling: string | null;
   txHash: string;
+  /** Ruled by Accord's AI arbitrator (its wallet signed rule()). */
+  byAi?: boolean;
+  ai?: AiVerdict | null;
+}
+
+/** What Accord's AI arbitrator decided about one milestone, and why. */
+export interface AiVerdict {
+  freelancerPercent: number;
+  summary: string;
+  requirementsMet: string[];
+  requirementsMissing: string[];
+  reasoning: string;
+  linksChecked: string[];
+  model: string;
 }
 
 export interface ActivityItem {
@@ -331,6 +345,8 @@ export interface ArbitrationCase {
 }
 
 export interface ContractRoom extends ContractSummary {
+  /** Whether Accord's AI arbitrator can rule on this contract's escrow. */
+  aiArbiter: boolean;
   windows: EscrowWindows;
   acceptedAt: number;
   hireTx: string;

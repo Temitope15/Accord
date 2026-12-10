@@ -51,7 +51,7 @@ export function ResolutionPillarsSection() {
         <div className="accord-pillars-head">
           <div className="accord-surtitle accord-surtitle--pillars">
             <span className="accord-surtitle__dot" style={{ background: "#05C92F" }} />
-            <span>Level up invoicing</span>
+            <span>Milestone escrow, AI arbitration</span>
           </div>
 
           <h2 className="accord-monumental-h2">
@@ -71,10 +71,10 @@ export function ResolutionPillarsSection() {
           <RevealCard>
             <div className="accord-vcard__content">
               <h3 className="accord-vcard__title">
-                80% approved means 80% paid now
+                Approved work is paid instantly
               </h3>
               <p className="accord-vcard__desc">
-                When deliverables pass review, Accord’s smart contract transfers the approved tUSD8 directly to your wallet immediately—keeping only disputed milestones ring-fenced.
+                The full price is locked in escrow before work starts. The moment the client approves a milestone, the escrow pays the freelancer in the same transaction. If a milestone is disputed, only that one is held.
               </p>
 
               <Link href="/onboarding" className="accord-vcard__link">
@@ -91,14 +91,14 @@ export function ResolutionPillarsSection() {
           <RevealCard>
             <div className="accord-vcard__content">
               <h3 className="accord-vcard__title">
-                Zero-fee bilateral splits &amp; CoP checks
+                Disputes settled by Accord AI
               </h3>
               <p className="accord-vcard__desc">
-                Confirmation of Payee stops impersonation before funding, while split offers and Accord arbitrators resolve held balances, with a 50/50 deadline exit so money is never locked forever.
+                Accord AI checks the delivered work against the milestone’s agreed criteria and rules on the split, and its own wallet signs the payout on-chain. A client can’t refuse work that meets the brief, and a freelancer isn’t paid for work that doesn’t. If nobody rules in time, it splits 50/50.
               </p>
 
-              <Link href="/dashboard" className="accord-vcard__link">
-                -&gt; <strong>Explore Agreements</strong>
+              <Link href="/security" className="accord-vcard__link">
+                -&gt; <strong>See how disputes are settled</strong>
               </Link>
             </div>
 
