@@ -1,5 +1,6 @@
 // Server-only: notifications. There is no public route that creates them: server code calls notify().
 import { z } from "zod";
+import { CursorSchema, splitCursor } from "@/lib/server/cursor";
 import { sql } from "@/lib/server/db";
 import { HttpError } from "@/lib/server/http";
 import { NOTIFICATION_KINDS, type Notification, type NotificationKind } from "@/lib/types";
@@ -49,12 +50,7 @@ export async function unreadCount(recipient: string): Promise<number> {
 
 const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
-  // Opaque cursor from nextBefore: "<microsecond UTC time>_<id>". Microseconds matter: JS dates stop at
-  // milliseconds, and paging on a rounded time would skip rows created in the same millisecond.
-  before: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
-    .optional(),
+  before: CursorSchema.optional(),
 });
 
 /** Newest first, ties broken by id, so paging never skips or repeats a row. */
@@ -65,7 +61,7 @@ export async function listNotifications(recipient: string, params: URLSearchPara
   });
   if (!parsed.success) throw new HttpError(400, "limit must be 1–50 and before must be a nextBefore value.");
   const { limit, before } = parsed.data;
-  const [cursorTime, cursorId] = before ? before.split("_") : [null, null];
+  const [cursorTime, cursorId] = splitCursor(before);
 
   const rows = await sql`
     SELECT id, kind, title, link, read_at, created_at,

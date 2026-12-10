@@ -12,11 +12,29 @@ const profileTodos: TodoSource = async (user) =>
 const firstJobTodo: TodoSource = async (user) => {
   if (user.role !== "client") return [];
   const rows = await sql`SELECT 1 FROM jobs WHERE client = ${user.address} LIMIT 1`;
-  return rows.length ? [] : [{ kind: "post_first_job", title: "Post your first job", link: null, dueAt: null }];
+  return rows.length ? [] : [{ kind: "post_first_job", title: "Post your first job", link: "/dashboard/jobs/new", dueAt: null }];
+};
+
+/** Client: one to-do per open job with proposals still waiting for a decision. */
+const proposalsWaiting: TodoSource = async (user) => {
+  if (user.role !== "client") return [];
+  const rows = await sql`
+    SELECT j.id, j.title, count(*)::int AS n
+    FROM jobs j JOIN proposals p ON p.job_id = j.id
+    WHERE j.client = ${user.address} AND j.status = 'open' AND p.status = 'submitted'
+    GROUP BY j.id
+    ORDER BY max(p.created_at) DESC
+    LIMIT 10`;
+  return rows.map((r) => ({
+    kind: "proposals_waiting",
+    title: `${r.n} ${r.n === 1 ? "proposal" : "proposals"} waiting on ${r.title}`,
+    link: `/dashboard/jobs/${r.id}`,
+    dueAt: null,
+  }));
 };
 
 // Add a source here for each new kind of to-do (proposals to review, milestones to approve, disputes…).
-const SOURCES: TodoSource[] = [profileTodos, firstJobTodo];
+const SOURCES: TodoSource[] = [proposalsWaiting, profileTodos, firstJobTodo];
 
 export async function getTodos(user: User): Promise<Todo[]> {
   return (await Promise.all(SOURCES.map((s) => s(user)))).flat();
@@ -39,7 +57,7 @@ export async function getStats(user: User): Promise<DashboardStat[]> {
   }
   const [r] = await sql`
     SELECT
-      (SELECT count(*)::int FROM proposals WHERE freelancer = ${a}) AS sent,
+      (SELECT count(*)::int FROM proposals WHERE freelancer = ${a} AND status <> 'withdrawn') AS sent,
       (SELECT count(*)::int FROM contracts WHERE freelancer = ${a}) AS contracts,
       (SELECT count(*)::int FROM proposals WHERE freelancer = ${a} AND status = 'hired') AS hired`;
   return [

@@ -10,7 +10,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
 import { NotificationsProvider } from "@/components/dashboard/NotificationsProvider";
 import { Icon } from "@/components/dashboard/icons";
-import { initials, navFor, shortAddress, titleFor } from "@/components/dashboard/nav";
+import { activeHref, initials, navFor, shortAddress, titleFor } from "@/components/dashboard/nav";
 import { AccordMark } from "@/components/landing/AccordMark";
 import type { User } from "@/lib/types";
 import "./dashboard.css";
@@ -116,6 +116,7 @@ function Shell({ user, onSignOut, children }: { user: User; onSignOut: () => voi
 }
 
 function Sidebar({ user, pathname, onSignOut }: { user: User; pathname: string; onSignOut: () => void }) {
+  const active = activeHref(pathname);
   return (
     <div className="db-sidebar-inner">
       <Link href="/" className="db-brand">
@@ -131,8 +132,8 @@ function Sidebar({ user, pathname, onSignOut }: { user: User; pathname: string; 
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`db-nav-item${pathname === item.href ? " is-active" : ""}`}
-                  aria-current={pathname === item.href ? "page" : undefined}
+                  className={`db-nav-item${active === item.href ? " is-active" : ""}`}
+                  aria-current={active === item.href ? "page" : undefined}
                 >
                   <Icon name={item.icon} size={18} />
                   <span className="db-nav-label">{item.label}</span>

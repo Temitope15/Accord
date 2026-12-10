@@ -98,7 +98,8 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_chk CHECK (reci
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_kind_chk;
 ALTER TABLE notifications ADD CONSTRAINT notifications_kind_chk CHECK (kind IN (
   'proposal_received', 'hired', 'contract_accepted', 'work_submitted', 'changes_requested', 'milestone_paid',
-  'milestone_rejected', 'offer_received', 'sent_to_arbitration', 'ruling_made', 'contract_ended', 'feedback_received'));
+  'milestone_rejected', 'offer_received', 'sent_to_arbitration', 'ruling_made', 'contract_ended', 'feedback_received',
+  'proposal_declined'));
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_title_chk;
 ALTER TABLE notifications ADD CONSTRAINT notifications_title_chk CHECK (char_length(title) BETWEEN 1 AND 200);
 -- Internal paths only: a notification can never send someone to another site.
@@ -106,3 +107,23 @@ ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_link_chk;
 ALTER TABLE notifications ADD CONSTRAINT notifications_link_chk
   CHECK (link = '' OR (link ~ '^/' AND link !~ '^//' AND strpos(link, chr(92)) = 0));
 CREATE INDEX IF NOT EXISTS notifications_unread_idx ON notifications (recipient) WHERE read_at IS NULL;
+
+-- Jobs & proposals: prices, delivery time and the budget filter. Amounts are raw tUSD8 units (6 decimals).
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS budget numeric(30,0) NOT NULL DEFAULT 0;
+ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_budget_chk;
+ALTER TABLE jobs ADD CONSTRAINT jobs_budget_chk CHECK (budget > 0);
+ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_client_chk;
+ALTER TABLE jobs ADD CONSTRAINT jobs_client_chk CHECK (client ~ '^0x[0-9a-f]{40}$');
+ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_milestones_chk;
+ALTER TABLE jobs ADD CONSTRAINT jobs_milestones_chk
+  CHECK (jsonb_typeof(milestones) = 'array' AND jsonb_array_length(milestones) BETWEEN 1 AND 10);
+CREATE INDEX IF NOT EXISTS jobs_budget_idx ON jobs (budget);
+
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS price numeric(30,0) NOT NULL DEFAULT 0;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS delivery_days int NOT NULL DEFAULT 1;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE proposals DROP CONSTRAINT IF EXISTS proposals_price_chk;
+ALTER TABLE proposals ADD CONSTRAINT proposals_price_chk CHECK (price > 0);
+ALTER TABLE proposals DROP CONSTRAINT IF EXISTS proposals_delivery_chk;
+ALTER TABLE proposals ADD CONSTRAINT proposals_delivery_chk CHECK (delivery_days BETWEEN 1 AND 365);
+CREATE INDEX IF NOT EXISTS proposals_job_idx ON proposals (job_id, status);

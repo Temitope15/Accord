@@ -29,10 +29,10 @@ export const NAV: NavSection[] = [
     title: "Work",
     titleFor: { client: "Hiring", freelancer: "Work" },
     items: [
-      { label: "My jobs", href: "/dashboard/jobs", icon: "briefcase", roles: ["client"], live: false },
-      { label: "Post a job", href: "/dashboard/jobs/new", icon: "plus", roles: ["client"], live: false },
-      { label: "Find work", href: "/jobs", icon: "search", roles: ["freelancer"], live: false },
-      { label: "My proposals", href: "/dashboard/proposals", icon: "send", roles: ["freelancer"], live: false },
+      { label: "My jobs", href: "/dashboard/jobs", icon: "briefcase", roles: ["client"], live: true },
+      { label: "Post a job", href: "/dashboard/jobs/new", icon: "plus", roles: ["client"], live: true },
+      { label: "Find work", href: "/jobs", icon: "search", roles: ["freelancer"], live: true },
+      { label: "My proposals", href: "/dashboard/proposals", icon: "send", roles: ["freelancer"], live: true },
       { label: "Contracts", href: "/dashboard/contracts", icon: "handshake", roles: BOTH, live: false },
     ],
   },
@@ -56,13 +56,20 @@ export function navFor(role: Role) {
 
 const ALL_ITEMS = NAV.flatMap((s) => s.items);
 
-/** Breadcrumb label for the current path: the longest matching nav item. */
-export function titleFor(pathname: string): string {
-  const match = ALL_ITEMS.filter((i) => pathname === i.href || pathname.startsWith(i.href + "/")).sort(
+/** The nav item a path belongs to: the longest matching href ("/dashboard/jobs/42" → My jobs). */
+function itemFor(pathname: string): NavItem | undefined {
+  return ALL_ITEMS.filter((i) => pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/"))).sort(
     (a, b) => b.href.length - a.href.length
   )[0];
-  return match?.label ?? "Dashboard";
 }
+
+/** Breadcrumb label for the current path. */
+export function titleFor(pathname: string): string {
+  return itemFor(pathname)?.label ?? "Dashboard";
+}
+
+/** href of the sidebar item to highlight for the current path. */
+export const activeHref = (pathname: string) => itemFor(pathname)?.href ?? null;
 
 export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 

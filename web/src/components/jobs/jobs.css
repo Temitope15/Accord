@@ -1,0 +1,233 @@
+/* Jobs & proposals: public feed, job page, post-a-job form, proposal lists. Same tokens and outline style
+   as the dashboard (dashboard.css, globals.css). */
+
+/* ---------------- Public frame ---------------- */
+.jb-public { min-height: 100vh; background: var(--ctrl-grey7); color: var(--ctrl-black); }
+.jb-topbar {
+  position: sticky;
+  top: 12px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 1180px;
+  margin: 12px auto 0;
+  padding: 10px 12px 10px 18px;
+  background: var(--ctrl-white);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 22px;
+}
+.jb-topbar-nav { flex: 1; display: flex; gap: 4px; }
+.jb-topbar-link { padding: 8px 12px; font-weight: 700; color: var(--ctrl-grey1); border-radius: 10px; }
+.jb-topbar-link:hover, .jb-topbar-link.is-active { color: var(--ctrl-black); background: var(--ctrl-grey8); }
+.jb-wrap { max-width: 1180px; margin: 0 auto; padding: 16px 12px 64px; display: grid; gap: 16px; }
+
+/* ---------------- Common bits ---------------- */
+.jb-page { display: grid; gap: 16px; }
+.jb-title { margin: 0; font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.jb-sub { margin: 6px 0 0; color: var(--ctrl-grey1); }
+.jb-muted { color: var(--ctrl-grey2); }
+.jb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 0.88rem; color: var(--ctrl-grey2); font-weight: 600; }
+.jb-meta > * { display: inline-flex; align-items: center; gap: 6px; }
+.jb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.jb-chip { padding: 4px 10px; font-size: 0.8rem; font-weight: 700; background: var(--ctrl-grey7); border-radius: 999px; }
+.jb-money { font-family: var(--font-display); font-weight: 800; white-space: nowrap; }
+.jb-money small { margin-left: 4px; font-size: 0.75em; font-weight: 700; color: var(--ctrl-grey2); }
+.jb-desc { margin: 0; white-space: pre-wrap; line-height: 1.6; overflow-wrap: anywhere; }
+.jb-error { margin: 0; padding: 10px 14px; font-weight: 600; color: #8a1a12; background: #ffe7e4; border: 2px solid var(--ctrl-red); border-radius: 12px; }
+.jb-note { margin: 0; padding: 12px 14px; font-size: 0.9rem; line-height: 1.5; background: var(--ctrl-light-green); border: 2px solid var(--ctrl-black); border-radius: 14px; }
+.jb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.jb-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.db-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.db-btn-danger { background: var(--ctrl-baby); }
+
+.jb-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: 0.78rem; font-weight: 800; border: 1.5px solid var(--ctrl-black); border-radius: 999px; white-space: nowrap; }
+.jb-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.jb-status.is-open, .jb-status.is-submitted { background: var(--ctrl-light-green); }
+.jb-status.is-open::before, .jb-status.is-submitted::before { background: var(--ctrl-green-dark); }
+.jb-status.is-hired { background: var(--ctrl-sky); }
+.jb-status.is-closed, .jb-status.is-withdrawn { color: var(--ctrl-grey2); border-color: var(--ctrl-grey6); }
+.jb-status.is-declined { background: var(--ctrl-baby); }
+
+/* ---------------- Feed ---------------- */
+.jb-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr) auto; gap: 10px; align-items: end; }
+.jb-field { display: grid; gap: 6px; min-width: 0; }
+.jb-label { font-size: 0.8rem; font-weight: 700; color: var(--ctrl-grey1); }
+.jb-input, .jb-select, .jb-textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 14px;
+  font: inherit;
+  color: var(--ctrl-black);
+  background: var(--ctrl-white);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 12px;
+  outline: none;
+  transition: box-shadow 0.12s ease;
+}
+.jb-input:focus, .jb-select:focus, .jb-textarea:focus { box-shadow: 3px 3px 0 var(--ctrl-green); }
+.jb-textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
+.jb-count { justify-self: end; font-size: 0.78rem; color: var(--ctrl-grey2); }
+
+.jb-list { display: grid; gap: 12px; }
+.jb-card {
+  display: grid;
+  gap: 10px;
+  padding: 20px 22px;
+  background: var(--ctrl-white);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 20px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+a.jb-card:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ctrl-black); }
+.jb-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.jb-card-title { margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.jb-card-desc { margin: 0; color: var(--ctrl-grey1); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.jb-card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-top: 10px; border-top: 1.5px solid var(--ctrl-grey7); }
+.jb-client-line { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; font-weight: 600; color: var(--ctrl-grey1); }
+.jb-client-line strong { color: var(--ctrl-black); }
+.jb-more { display: flex; justify-content: center; padding-top: 4px; }
+
+/* ---------------- Job page ---------------- */
+.jb-detail { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.jb-side { display: grid; gap: 16px; position: sticky; top: 92px; }
+.jb-section-title { margin: 0; font-family: var(--font-display); font-size: 1.05rem; font-weight: 800; }
+.jb-milestones { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: ms; }
+.jb-milestone {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px;
+  background: var(--ctrl-grey8);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 16px;
+}
+.jb-milestone-num { display: inline-grid; place-items: center; width: 34px; height: 34px; font-weight: 800; background: var(--ctrl-lemonade); border: 2px solid var(--ctrl-black); border-radius: 10px; }
+.jb-milestone strong { display: block; overflow-wrap: anywhere; }
+.jb-milestone p { margin: 4px 0 0; font-size: 0.9rem; color: var(--ctrl-grey1); line-height: 1.45; overflow-wrap: anywhere; }
+.jb-milestone-right { display: grid; justify-items: end; gap: 2px; font-size: 0.82rem; color: var(--ctrl-grey2); font-weight: 600; }
+.jb-total { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; font-weight: 700; background: var(--ctrl-light-green); border: 2px solid var(--ctrl-black); border-radius: 14px; }
+
+.jb-person { display: flex; align-items: center; gap: 12px; }
+.jb-person-name { display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.jb-person small { display: block; font-size: 0.84rem; color: var(--ctrl-grey2); font-weight: 600; }
+.jb-record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.jb-record div { padding: 10px 12px; background: var(--ctrl-grey8); border: 1.5px solid var(--ctrl-grey6); border-radius: 12px; }
+.jb-record strong { display: block; font-family: var(--font-display); font-size: 1.15rem; }
+.jb-record span { font-size: 0.78rem; font-weight: 600; color: var(--ctrl-grey2); }
+.jb-new { display: inline-flex; padding: 3px 10px; font-size: 0.78rem; font-weight: 800; background: var(--ctrl-lemonade); border: 1.5px solid var(--ctrl-black); border-radius: 999px; }
+
+.jb-sent { display: grid; gap: 10px; }
+.jb-sent-row { display: flex; justify-content: space-between; gap: 10px; font-size: 0.92rem; }
+.jb-sent-row span { color: var(--ctrl-grey2); font-weight: 600; }
+
+/* Slide-over */
+.jb-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(15, 15, 15, 0.4); }
+.jb-panel {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 90;
+  width: min(500px, calc(100vw - 20px));
+  display: flex;
+  flex-direction: column;
+  background: var(--ctrl-white);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 22px;
+  box-shadow: -5px 5px 0 var(--ctrl-black);
+  overflow: hidden;
+}
+.jb-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 14px; border-bottom: 1.5px solid var(--ctrl-grey7); }
+.jb-panel-body { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: 16px; padding: 20px 22px; }
+.jb-panel-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1.5px solid var(--ctrl-grey7); }
+.jb-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.jb-suffix { position: relative; }
+.jb-suffix .jb-input { padding-right: 64px; }
+.jb-suffix span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 700; color: var(--ctrl-grey2); pointer-events: none; }
+
+/* ---------------- Post a job (stepped) ---------------- */
+.jb-stepper { display: grid; gap: 18px; max-width: 760px; width: 100%; margin: 0 auto; }
+.jb-progress { height: 8px; background: var(--ctrl-grey7); border: 1.5px solid var(--ctrl-black); border-radius: 999px; overflow: hidden; }
+.jb-progress > div { height: 100%; background: var(--ctrl-green); }
+.jb-step-count { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ctrl-grey2); }
+.jb-question { margin: 4px 0 0; font-family: var(--font-display); font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+.jb-help { margin: 0; color: var(--ctrl-grey1); line-height: 1.5; }
+.jb-step-body { display: grid; gap: 14px; }
+.jb-step-nav { display: flex; justify-content: space-between; gap: 10px; }
+.jb-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.jb-cat {
+  padding: 12px 14px;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  background: var(--ctrl-white);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.jb-cat:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ctrl-black); }
+.jb-cat.is-selected { background: var(--ctrl-green); box-shadow: 3px 3px 0 var(--ctrl-black); }
+.jb-chip-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font: inherit; font-size: 0.85rem; font-weight: 700; background: var(--ctrl-grey7); border: 1.5px solid transparent; border-radius: 999px; cursor: pointer; }
+.jb-chip-btn.is-on { background: var(--ctrl-lemonade); border-color: var(--ctrl-black); }
+.jb-ms-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 110px 38px;
+  gap: 8px;
+  align-items: start;
+  padding: 12px;
+  background: var(--ctrl-grey8);
+  border: 2px solid var(--ctrl-black);
+  border-radius: 16px;
+}
+.jb-ms-row .jb-input { padding: 9px 12px; }
+.jb-ms-row .jb-criteria { grid-column: 1 / 4; }
+.jb-ms-row .db-icon-btn { width: 38px; height: 38px; }
+.jb-review { display: grid; gap: 12px; }
+.jb-review-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1.5px solid var(--ctrl-grey7); }
+.jb-review-row > span:first-child { font-size: 0.84rem; font-weight: 700; color: var(--ctrl-grey2); }
+
+/* ---------------- Proposals (client view) ---------------- */
+.jb-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.jb-tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font: inherit; font-weight: 700; color: var(--ctrl-grey1); background: var(--ctrl-white); border: 2px solid var(--ctrl-black); border-radius: 999px; cursor: pointer; }
+.jb-tab.is-active { color: var(--ctrl-black); background: var(--ctrl-lemonade); box-shadow: 2px 2px 0 var(--ctrl-black); }
+.jb-tab b { min-width: 22px; padding: 0 6px; font-size: 0.78rem; text-align: center; background: var(--ctrl-grey7); border-radius: 999px; }
+.jb-proposal { display: grid; gap: 14px; padding: 20px 22px; background: var(--ctrl-white); border: 2px solid var(--ctrl-black); border-radius: 20px; }
+.jb-proposal-top { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.jb-proposal-terms { display: flex; gap: 18px; text-align: right; }
+.jb-proposal-terms span { display: block; font-size: 0.78rem; font-weight: 600; color: var(--ctrl-grey2); }
+.jb-cover { margin: 0; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
+.jb-cover.is-clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.jb-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.jb-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.85rem; font-weight: 700; color: var(--ctrl-blue); background: var(--ctrl-grey8); border: 1.5px solid var(--ctrl-grey6); border-radius: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jb-link:hover { border-color: var(--ctrl-black); }
+.jb-proposal-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1.5px solid var(--ctrl-grey7); }
+
+/* ---------------- Responsive ---------------- */
+@media (max-width: 1023px) {
+  .jb-detail { grid-template-columns: 1fr; }
+  .jb-side { position: static; }
+  .jb-search { grid-template-columns: 1fr 1fr; }
+  .jb-search .jb-field:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .jb-topbar { margin: 8px 8px 0; }
+  .jb-topbar-nav { display: none; }
+  .jb-wrap { padding: 12px 8px 48px; }
+  .jb-card, .jb-proposal { padding: 16px; }
+  .jb-card-top { flex-direction: column; gap: 6px; }
+  .jb-milestone { grid-template-columns: 34px minmax(0, 1fr); }
+  .jb-milestone-right { grid-column: 2; justify-items: start; }
+  .jb-ms-row { grid-template-columns: 1fr 1fr 38px; }
+  .jb-ms-row > :first-child { grid-column: 1 / -1; }
+  .jb-ms-row .jb-criteria { grid-column: 1 / -1; }
+  .jb-two { grid-template-columns: 1fr; }
+  .jb-review-row { grid-template-columns: 1fr auto; }
+  .jb-review-row > span:first-child { grid-column: 1 / -1; }
+  .jb-proposal-terms { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jb-card, .jb-cat { transition: none; }
+}

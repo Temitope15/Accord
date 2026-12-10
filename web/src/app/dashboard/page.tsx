@@ -33,6 +33,7 @@ const KIND_LABEL: Record<NotificationKind, string> = {
   ruling_made: "Ruling",
   contract_ended: "Contract",
   feedback_received: "Feedback",
+  proposal_declined: "Proposal",
 };
 
 const STEPS: Record<Role, { title: string; body: string }[]> = {
