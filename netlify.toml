@@ -9,3 +9,6 @@
 [build.environment]
   NODE_VERSION = "22"
   NEXT_TELEMETRY_DISABLED = "1"
+  # These NEXT_PUBLIC_* values are public by design (inlined into the client bundle),
+  # so the secrets scanner skips them. Real secrets are still scanned.
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_CHAIN_ID,NEXT_PUBLIC_RPC_URL,NEXT_PUBLIC_EXPLORER_URL,NEXT_PUBLIC_TUSD8_ADDRESS,NEXT_PUBLIC_ACCORD_ESCROW_ADDRESS,NEXT_PUBLIC_PAYEE_REGISTRY_ADDRESS,NEXT_PUBLIC_DEPLOY_BLOCK"
