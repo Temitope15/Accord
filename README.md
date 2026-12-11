@@ -19,7 +19,13 @@ A freelance marketplace where every milestone is escrowed on-chain, paid the mom
 
 </div>
 
-<!-- Demo video: paste the link here -->
+<div align="center">
+
+<a href="docs/video/accord-demo.mp4"><img src="docs/images/video-thumb.png" alt="Play the Accord demo video (3 minutes 27 seconds)" width="80%"></a>
+
+<sub><b>▶ Click to play the 3:27 demo.</b> Recorded on the live app with real wallets, with captions on screen.</sub>
+
+</div>
 
 ---
 
