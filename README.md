@@ -21,11 +21,16 @@ A freelance marketplace where every milestone is escrowed on-chain, paid the mom
 
 <div align="center">
 
-<a href="docs/video/accord-demo.mp4"><img src="docs/images/video-thumb.png" alt="Play the Accord demo video (3 minutes 27 seconds)" width="80%"></a>
+<a href="https://youtu.be/ja6QOhdvJvg"><img src="docs/images/video-thumb.png" alt="Watch the Accord demo on YouTube (3 minutes 27 seconds)" width="80%"></a>
 
-<sub><b>▶ Click to play the 3:27 demo.</b> Recorded on the live app with real wallets, with captions on screen.</sub>
+<sub><b>▶ Click to watch the 3:27 demo on YouTube.</b> Recorded on the live app with real wallets, with captions on screen.</sub>
 
 </div>
+
+**Live demo:** https://useaccord.netlify.app<br>
+**Demo video:** https://youtu.be/ja6QOhdvJvg<br>
+**On-chain proof:** [Judge it in 90 seconds](#judge-it-in-90-seconds), real transactions on the QDay explorer<br>
+**Contract:** `0x74d17c13e683f8ef34d0ea131fe1e010d59e89e3` ([AccordEscrow](https://explorer-test.qday.info/address/0x74d17c13e683f8ef34d0ea131fe1e010d59e89e3)) on Aevum testnet. All addresses are under [Deployed contracts](#deployed-contracts)
 
 ---
 
